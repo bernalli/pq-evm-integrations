@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>L2 Security Council PQ Shadow Simulator (l2-council-coa-sim)</title>
+  <style>
+    :root {
+      --bg: #121614;
+      --surface: #1b211e;
+      --surface-alt: #232a26;
+      --border: #343b38;
+      --text: #e8e6de;
+      --muted: #a6aba3;
+      --accent: #7ec8a3;
+      --accent-ink: #0f1612;
+      --pass: #47c985;
+      --warn: #e5b85c;
+      --fail: #e66b6b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f3f2ec;
+      --surface: #ffffff;
+      --surface-alt: #e8e6de;
+      --border: #c8c6bd;
+      --text: #1c221f;
+      --muted: #525954;
+      --accent: #27684a;
+      --accent-ink: #ffffff;
+      --pass: #1b7a48;
+      --warn: #9a6500;
+      --fail: #b52b2b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .theme-btn {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--warn);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .banner strong { color: var(--text); }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    select, input[type="number"], input[type="text"] {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 7px 9px;
+      font-size: 0.92rem;
+      font-family: var(--mono);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 6px;
+      font-size: 0.9rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.02rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 0;
+      font-size: 0.88rem;
+      border-bottom: 1px dashed var(--border);
+    }
+    .kv:last-child { border-bottom: none; }
+    .mono { font-family: var(--mono); }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      border: 1px solid currentColor;
+    }
+    .pass { color: var(--pass); }
+    .warn { color: var(--warn); }
+    .fail { color: var(--fail); }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 18px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    td.num, th.num { text-align: right; font-family: var(--mono); }
+    td.center, th.center { text-align: center; }
+    .note {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .guard-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .guard-btn {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border: none;
+      border-radius: 5px;
+      padding: 7px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.84rem;
+    }
+    .rec-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>L2 Security Council Post-Quantum Shadow Simulator</h1>
+        <p class="subtitle">
+          Zero-CDN offline simulator for L2BEAT Stage-2 dual checks, Quorum-Atlas pause designs,
+          EIP-7976 (64 g/B), EIP-7825 (16,777,216), EIP-150 (63/64), and L2 sequencer byte caps.
+        </p>
+      </div>
+      <button type="button" id="themeToggle" class="theme-btn">Switch to Light Theme</button>
+    </header>
+
+    <div class="banner">
+      <strong>Shadow-Only Reference:</strong> Unaudited test bench software.
+      <strong>Retired 101-bit Fp3 STARKs</strong> are hard-rejected (<span class="mono">RETIRED_SECURITY_TIER</span>).
+      <strong>128-bit Fp4</strong> STARK aggregation covers <span class="mono">SLH-DSA-SHA2-128s</span>,
+      <span class="mono">Falcon-512</span>, and <span class="mono">leanXMSS</span> only
+      (<span class="mono">leanSPHINCS-160</span>, <span class="mono">ML-DSA-65</span>, and
+      <span class="mono">Calendar-SHRINCS</span> are direct-mode only on council rails).
+    </div>
+
+    <section class="controls" aria-label="Simulation Controls">
+      <div class="field">
+        <label for="presetSelect">Council Preset</label>
+        <select id="presetSelect"></select>
+      </div>
+      <div class="field">
+        <label for="networkSelect">Execution Network Cap</label>
+        <select id="networkSelect">
+          <option value="l1_op_base">L1 / OP / Base (131,072 B)</option>
+          <option value="arbitrum">Arbitrum Nitro (95,000 B)</option>
+          <option value="linea">Linea Sequencer (60,000 B)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="inputN">Total Seats (N)</label>
+        <input id="inputN" type="number" min="1" max="128" value="12">
+      </div>
+      <div class="field">
+        <label for="inputT">Threshold (t)</label>
+        <input id="inputT" type="number" min="1" max="128" value="9">
+      </div>
+      <div class="field">
+        <label for="inputExt">External Seats</label>
+        <input id="inputExt" type="number" min="0" max="128" value="12">
+      </div>
+      <div class="field">
+        <label for="toggleEip7976">Calldata Floor Regime</label>
+        <div class="toggle-row">
+          <input id="toggleEip7976" type="checkbox" checked>
+          <span class="mono">EIP-7976 (64 g/B)</span>
+        </div>
+      </div>
+    </section>
+
+    <div id="recommendationBox" class="rec-box"></div>
+
+    <div class="grid-2">
+      <div id="stage2Card" class="card"></div>
+      <div id="atlasCard" class="card"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PQ Execution Rail</th>
+            <th class="num">Bytes</th>
+            <th class="num">Gas Used</th>
+            <th class="num">Outer GasLimit</th>
+            <th>Regime</th>
+            <th class="center">EIP-7825</th>
+            <th class="center">L1 128 KiB</th>
+            <th class="center">Arb 95 KB</th>
+            <th class="center">Linea 60 KB</th>
+            <th>Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="railsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2">
+      <div id="compactCard" class="card"></div>
+      <div class="card">
+        <h2>Retired 101-bit Fp3 Guard</h2>
+        <p class="note">
+          Verify hard rejection of retired <span class="mono">101-bit Fp3</span> STARK profiles
+          (<span class="mono">fp3_101bit</span>, <span class="mono">blinded_fp3</span>,
+          <span class="mono">v031_fp3</span>, <span class="mono">v090_fp3_leansphincs</span>).
+        </p>
+        <div class="guard-row">
+          <input id="profileCheckInput" type="text" maxlength="128" value="fp3_101bit" aria-label="Profile ID">
+          <button type="button" id="profileCheckBtn" class="guard-btn">Test Guard</button>
+        </div>
+        <div id="profileCheckResult" class="note"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+// === ENGINE_START ===
+const MAX_COUNCIL_SEATS = 128;
+const MAX_PROFILE_ID_LEN = 128;
+const EIP_7825_TX_GAS_CAP = 16777216;
+const TX_BASE_GAS = 21000;
+const EIP_7623_FLOOR_GAS_PER_BYTE = 40;
+const EIP_7976_FLOOR_GAS_PER_BYTE = 64;
+const EIP_150_DIVISOR = 63;
+
+const GETH_POOL_TX_SIZE_CAP = 131072;
+const ARBITRUM_TX_SIZE_CAP = 95000;
+const LINEA_TX_SIZE_CAP = 60000;
+
+const NETWORK_PROFILES = {
+  l1_op_base: {
+    id: "l1_op_base",
+    label: "Ethereum L1 / OP Mainnet / Base",
+    tx_gas_cap: EIP_7825_TX_GAS_CAP,
+    tx_size_cap: GETH_POOL_TX_SIZE_CAP,
+    supports_private_builder_eip7934: true,
+  },
+  arbitrum: {
+    id: "arbitrum",
+    label: "Arbitrum One (Nitro 95 KB cap / L1 16.78M bridge)",
+    tx_gas_cap: EIP_7825_TX_GAS_CAP,
+    l2_native_tx_gas_cap: 32000000,
+    tx_size_cap: ARBITRUM_TX_SIZE_CAP,
+    supports_private_builder_eip7934: false,
+  },
+  linea: {
+    id: "linea",
+    label: "Linea (60 KB sequencer cap / L1 16.78M bridge)",
+    tx_gas_cap: EIP_7825_TX_GAS_CAP,
+    l2_native_tx_gas_cap: 24000000,
+    tx_size_cap: LINEA_TX_SIZE_CAP,
+    supports_private_builder_eip7934: false,
+  },
+};
+
+const SLH_DSA_SIG_BYTES = 7856;
+const SLH_DSA_FRAMING_BASE_BYTES = 256;
+const SLH_DSA_FRAME_EXEC_GAS_PER_SIG = 826860;
+const SLH_DSA_TX_GAS_PER_SIG = 982500;
+
+const LEANSPHINCS_SIG_ABI_BYTES = 7142;
+const LEANSPHINCS_FRAMING_BASE_BYTES = 128;
+const LEANSPHINCS_EXEC_GAS_PER_SIG = 93140;
+const LEANSPHINCS_CALLDATA_STD_GAS_PER_BYTE = 16;
+
+const COMPACT128_ADAPTER_COPY_OVERHEAD = 60000;
+const COMPACT128_VARIANTS = {
+  C64: {
+    max_seats: 64,
+    rlp_bytes: 121113,
+    raw_gas_used: 16230000,
+    raw_estimated_gas: 16360000,
+  },
+  C128: {
+    max_seats: 128,
+    rlp_bytes: 120729,
+    raw_gas_used: 16380000,
+    raw_estimated_gas: 16510000,
+  },
+};
+
+const V090_FP4_SINGLE_L2_WIRE_BYTES = 171800;
+const V090_FP4_SINGLE_L2_EXEC_GAS = 8365000;
+const V090_FP4_CROSSOVER_T = 12;
+
+const RAIL_IDS = [
+  "direct_slh_dsa_128s",
+  "direct_leansphincs_160",
+  "fp4_compact128_v2_adapter",
+  "v090_fp4_single_l2",
+];
+
+const RETIRED_FP3_PROFILES = new Set([
+  "fp3_101bit",
+  "blinded_fp3",
+  "v031_fp3",
+  "v030_fp3",
+  "v0_3_0",
+  "v0_3_1",
+  "v030",
+  "v031",
+  "v090_fp3_leansphincs",
+  "v090_fp3_mldsa65",
+  "v090_fp3_calendar_shrincs",
+]);
+
+const ACTIVE_COUNCIL_PROFILES = new Set([
+  "direct_slh_dsa_128s",
+  "direct_leansphincs_160",
+  "fp4_compact128_v2_adapter",
+  "v090_fp4_single_l2",
+  "direct_ml_dsa_65",
+  "direct_mldsa65",
+  "direct_mldsa_65",
+  "direct_calendar_shrincs",
+  "direct_falcon_512",
+  "direct_falcon512",
+  "direct_leanxmss",
+  "v090_fp4_slh_dsa_128s",
+  "v0_9_0_fp4_slh_dsa_128s",
+  "fp4_128bit_slh_dsa_128s",
+  "v090_fp4_falcon_512",
+  "v0_9_0_fp4_falcon_512",
+  "v090_fp4_falcon512",
+  "fp4_128bit_falcon_512",
+  "v090_fp4_leanxmss",
+  "v0_9_0_fp4_leanxmss",
+  "fp4_128bit_leanxmss",
+  "fp4_compact128_v2_c64",
+]);
+
+const FP4_128BIT_ALLOWED_SCHEMES = ["SLH-DSA-SHA2-128s", "Falcon-512", "leanXMSS"];
+const DIRECT_ONLY_COUNCIL_SCHEMES = ["leanSPHINCS-160", "ML-DSA-65", "Calendar-SHRINCS"];
+const EXACT_SCHOENHEIM_COVERINGS = new Set(["12,3,2", "10,3,2", "13,3,2", "11,3,2"]);
+
+const COUNCIL_PRESETS = {
+  "arbitrum-emergency-9of12": {
+    id: "arbitrum-emergency-9of12",
+    name: "Arbitrum One Emergency Council (9-of-12)",
+    total_seats: 12,
+    threshold: 9,
+    external_seats: 12,
+    network: "arbitrum",
+    l2beat_stage: "Stage 1",
+    governance_summary:
+      "12 DAO-elected independent members in staggered cohorts; 9/12 (75.0%) emergency threshold.",
+    pq_roadmap: "2027 PQAI roadmap (leans leanSPHINCS; Nitro 95,000 B cap).",
+    nested_note: null,
+    core_veto_present: false,
+    optional_preset: false,
+  },
+  "arbitrum-non-emergency-7of12": {
+    id: "arbitrum-non-emergency-7of12",
+    name: "Arbitrum One Non-Emergency Council (7-of-12)",
+    total_seats: 12,
+    threshold: 7,
+    external_seats: 12,
+    network: "arbitrum",
+    l2beat_stage: "Stage 1 (delayed path — <75% threshold)",
+    governance_summary:
+      "Historical 7/12 (58.3%) non-emergency delayed path; targeted for 9/12 alignment under Constitutional AIP.",
+    pq_roadmap: "2027 PQAI roadmap (Nitro 95,000 B sequencer cap).",
+    nested_note: null,
+    core_veto_present: false,
+    optional_preset: false,
+  },
+  "base-nested-council": {
+    id: "base-nested-council",
+    name: "Base Nested Council (2-of-2: CB 3/6 + SC 8/11)",
+    total_seats: 12,
+    threshold: 9,
+    external_seats: 11,
+    network: "l1_op_base",
+    l2beat_stage: "Stage 1",
+    governance_summary:
+      "2-of-2 nested Safe: Coinbase Signers (3/6, 1 core entity) + independent SC (8/11); 9/12 effective entities.",
+    pq_roadmap: "Q1-H1 2027 PQ roadmap; 33-member PQ Working Group.",
+    nested_note:
+      "Standalone SC 8/11 (72.7%) sits below 75%; nested thresholds (3/6 AND 8/11 = 11 raw sigs) do not add linearly and core leg retains veto.",
+    core_veto_present: true,
+    optional_preset: false,
+  },
+  "optimism-bicameral-2of2": {
+    id: "optimism-bicameral-2of2",
+    name: "Optimism Bicameral Council (2-of-2: SC 10/13 + Foundation 5/7)",
+    total_seats: 13,
+    threshold: 10,
+    external_seats: 13,
+    network: "l1_op_base",
+    l2beat_stage: "Stage 1",
+    governance_summary:
+      "10/13 (76.9%) voting SC + 1 non-voting Lead (Lead-nomination with Foundation screening & 20% Token House veto), 2-of-2 with Foundation 5/7.",
+    pq_roadmap: "2027 protocol/sequencer hash-based PQ roadmap (leans leanSPHINCS).",
+    nested_note:
+      "Shared across OP Mainnet, Unichain, Ink; full bicameral PQ execution adds 5/7 Foundation leg (15 raw sigs total).",
+    core_veto_present: true,
+    optional_preset: false,
+  },
+  "zksync-zip21-council": {
+    id: "zksync-zip21-council",
+    name: "ZKsync Era Council (ZIP-21, 8 seats)",
+    total_seats: 8,
+    threshold: 2,
+    external_seats: 6,
+    network: "l1_op_base",
+    l2beat_stage: "Stage 0",
+    governance_summary:
+      "ZIP-21 (Dec 2026): 8-seat council; >=2/8 (25.0%) initiate with 1d delay, 5d 630M ZK (3%) token veto, and Foundation veto.",
+    pq_roadmap:
+      "Airbender Prime (v0.34.2) ships hash-based GKR+WHIR settlement proofs alongside Boojum; SC signing keys remain classical.",
+    nested_note: null,
+    core_veto_present: true,
+    optional_preset: false,
+  },
+  "polygon-pip93-council": {
+    id: "polygon-pip93-council",
+    name: "Polygon Unified Council (PIP-93 Draft, 8-of-11)",
+    total_seats: 11,
+    threshold: 8,
+    external_seats: 9,
+    network: "l1_op_base",
+    l2beat_stage: "Draft / Proposed (zkEVM Beta sunset Jul 3, 2026)",
+    governance_summary:
+      "PIP-93 (Proposed/Draft): 8/11 (72.7%) across 10 orgs (9 external, 2 Polygon Labs seats), 7d timelock + veto; below 75% Stage-1/2 cliff.",
+    pq_roadmap:
+      "ML-DSA-65 devnet verification (direct-mode only on council rails); master PQ roadmap due Q1 2027.",
+    nested_note: null,
+    core_veto_present: false,
+    optional_preset: false,
+  },
+  "starknet-council": {
+    id: "starknet-council",
+    name: "Starknet Security Council (9-of-12 + 3/12 fallback)",
+    total_seats: 12,
+    threshold: 9,
+    external_seats: 10,
+    network: "l1_op_base",
+    l2beat_stage: "Stage 1",
+    governance_summary:
+      "9/12 (75.0%) emergency council with 50%+75% vetted path and scrutinized 3/12 minority liveness/censorship fallback.",
+    pq_roadmap: "Hash-based STARK core; optional Falcon-512 AA.",
+    nested_note: null,
+    core_veto_present: false,
+    optional_preset: true,
+  },
+};
+
+function ceilDiv(num, den) {
+  return Math.floor((num + den - 1) / den);
+}
+
+function roundRatio6(num, den) {
+  const scaled = num * 1000000;
+  let q = Math.floor(scaled / den);
+  const twoR = (scaled % den) * 2;
+  if (twoR > den || (twoR === den && q % 2 === 1)) {
+    q += 1;
+  }
+  return q / 1000000;
+}
+
+function requireInt(val, name) {
+  if (typeof val !== "number" || !Number.isInteger(val)) {
+    throw new Error(`${name} must be an integer`);
+  }
+  return val;
+}
+
+function validateCouncilGeometry(totalSeats, threshold) {
+  requireInt(totalSeats, "total_seats");
+  requireInt(threshold, "threshold");
+  if (totalSeats < 1 || totalSeats > MAX_COUNCIL_SEATS) {
+    throw new Error(`Invalid total_seats: require 1 <= total_seats <= ${MAX_COUNCIL_SEATS}`);
+  }
+  if (threshold < 1 || threshold > totalSeats) {
+    throw new Error("Invalid council geometry: require 1 <= threshold <= total_seats");
+  }
+}
+
+function schoenheimBound(v, k, r) {
+  if (v <= 0 || k <= 0 || r <= 0 || k > v || r > k) {
+    return 0;
+  }
+  if (r === 1) {
+    return ceilDiv(v, k);
+  }
+  const prev = schoenheimBound(v - 1, k - 1, r - 1);
+  return ceilDiv(v * prev, k);
+}
+
+function validateSecurityTier(railOrProfileId) {
+  if (typeof railOrProfileId !== "string") {
+    const err = new Error("UNKNOWN_PROFILE: profile ID must be a string.");
+    err.code = "UNKNOWN_PROFILE";
+    throw err;
+  }
+  const raw = railOrProfileId.trim();
+  if (!raw || raw.length > MAX_PROFILE_ID_LEN) {
+    const err = new Error(
+      `UNKNOWN_PROFILE: profile ID must be 1..${MAX_PROFILE_ID_LEN} non-whitespace chars.`
+    );
+    err.code = "UNKNOWN_PROFILE";
+    throw err;
+  }
+  const normalized = raw.toLowerCase();
+  const compact = normalized.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+  const hasRetiredFp3Token =
+    RETIRED_FP3_PROFILES.has(normalized) ||
+    RETIRED_FP3_PROFILES.has(compact) ||
+    compact.includes("fp3") ||
+    compact.includes("101") ||
+    compact.includes("blinded") ||
+    compact.includes("v0_3_0") ||
+    compact.includes("v0_3_1") ||
+    compact.includes("v030") ||
+    compact.includes("v031");
+  const hasDirectOnlyScheme =
+    compact.includes("leansphincs") ||
+    compact.includes("lean_sphincs") ||
+    compact.includes("mldsa") ||
+    compact.includes("ml_dsa") ||
+    compact.includes("shrincs");
+  const hasStarkAggToken =
+    compact.includes("stark") ||
+    compact.includes("fp4") ||
+    compact.includes("v090") ||
+    compact.includes("v0_9_0") ||
+    compact.includes("single_l2") ||
+    compact.includes("compact128") ||
+    compact.includes("batch") ||
+    compact.includes("quorum");
+
+  if (hasRetiredFp3Token || (hasDirectOnlyScheme && hasStarkAggToken)) {
+    const err = new Error(
+      "RETIRED_SECURITY_TIER: 101-bit Fp3 STARK profiles (including historical v0.3.x " +
+        "and v0.9.0 STARK profiles for leanSPHINCS-160 / ML-DSA-65 / Calendar-SHRINCS) " +
+        "are retired on L2 Security Council rails (fail 128-bit finite-Johnson soundness " +
+        "and EIP-7976 economics). Use Direct mode or 128-bit Fp4 " +
+        "(SLH-DSA-SHA2-128s / Falcon-512 / leanXMSS only)."
+    );
+    err.code = "RETIRED_SECURITY_TIER";
+    throw err;
+  }
+  if (!ACTIVE_COUNCIL_PROFILES.has(compact)) {
+    const err = new Error(
+      `UNKNOWN_PROFILE: '${raw}' is not an active council execution rail or profile.`
+    );
+    err.code = "UNKNOWN_PROFILE";
+    throw err;
+  }
+  return { profile_id: railOrProfileId, allowed: true, status: "ACTIVE_TIER" };
+}
+
+function evaluateL2BeatStage2(
+  totalSeats,
+  threshold,
+  externalSeats,
+  externalWeightBps = null,
+  coreVetoPresent = false
+) {
+  validateCouncilGeometry(totalSeats, threshold);
+  requireInt(externalSeats, "external_seats");
+  if (externalSeats < 0 || externalSeats > totalSeats) {
+    throw new Error("Invalid external_seats: require 0 <= external_seats <= total_seats");
+  }
+  if (typeof coreVetoPresent !== "boolean") {
+    throw new Error("core_veto_present must be a boolean");
+  }
+  const coreSeats = totalSeats - externalSeats;
+  const minSeatsOk = totalSeats >= 8;
+  const thresholdOk = threshold * 4 >= totalSeats * 3;
+  const externalSeatShareOk = externalSeats * 2 >= totalSeats;
+
+  let externalBlockingOk;
+  let externalBlockingWeight;
+  let coreCannotForce;
+
+  if (externalWeightBps === null || externalWeightBps === undefined) {
+    externalBlockingOk = externalSeats * 4 > totalSeats;
+    externalBlockingWeight = roundRatio6(externalSeats, totalSeats);
+    coreCannotForce = coreSeats < threshold;
+  } else {
+    requireInt(externalWeightBps, "external_weight_bps");
+    if (externalWeightBps < 0 || externalWeightBps > 10000) {
+      throw new Error("external_weight_bps must be in [0, 10000]");
+    }
+    externalBlockingOk = externalWeightBps > 2500;
+    externalBlockingWeight = roundRatio6(externalWeightBps, 10000);
+    const thresholdBps = ceilDiv(threshold * 10000, totalSeats);
+    coreCannotForce = 10000 - externalWeightBps < thresholdBps;
+  }
+
+  const dualExternalOk = externalBlockingOk && externalSeatShareOk;
+  const noNestedCoreVeto = !coreVetoPresent;
+  const stage2Pass =
+    minSeatsOk && thresholdOk && dualExternalOk && coreCannotForce && noNestedCoreVeto;
+
+  const failures = [];
+  if (!minSeatsOk) failures.push("MIN_SEATS_LT_8");
+  if (!thresholdOk) failures.push("THRESHOLD_LT_75_PCT");
+  if (!externalBlockingOk) failures.push("EXTERNAL_BLOCKING_WEIGHT_LE_25_PCT");
+  if (!externalSeatShareOk) failures.push("EXTERNAL_SEAT_SHARE_LT_50_PCT");
+  if (!coreCannotForce) failures.push("CORE_CAN_FORCE_QUORUM");
+  if (coreVetoPresent) failures.push("NESTED_CORE_VETO_PRESENT");
+
+  return {
+    total_seats: totalSeats,
+    threshold: threshold,
+    external_seats: externalSeats,
+    core_seats: coreSeats,
+    threshold_ratio: roundRatio6(threshold, totalSeats),
+    external_seat_share: roundRatio6(externalSeats, totalSeats),
+    external_blocking_weight: externalBlockingWeight,
+    min_seats_ok: minSeatsOk,
+    threshold_ok: thresholdOk,
+    external_blocking_ok: externalBlockingOk,
+    external_seat_share_ok: externalSeatShareOk,
+    core_cannot_force: coreCannotForce,
+    core_veto_present: coreVetoPresent,
+    no_nested_core_veto: noNestedCoreVeto,
+    dual_external_ok: dualExternalOk,
+    stage2_pass: stage2Pass,
+    failures: failures,
+  };
+}
+
+function evaluateQuorumAtlas(totalSeats, threshold) {
+  validateCouncilGeometry(totalSeats, threshold);
+  const baseOffline = totalSeats - threshold;
+  let atlasOffline;
+  let proofCount;
+  if (baseOffline >= 3) {
+    atlasOffline = 2;
+    proofCount = schoenheimBound(totalSeats, baseOffline, atlasOffline);
+  } else if (baseOffline === 2) {
+    atlasOffline = 1;
+    proofCount = schoenheimBound(totalSeats, 2, 1);
+  } else if (baseOffline === 1) {
+    atlasOffline = 1;
+    proofCount = totalSeats;
+  } else {
+    atlasOffline = 0;
+    proofCount = 1;
+  }
+  const isExactBound =
+    atlasOffline <= 1 ||
+    EXACT_SCHOENHEIM_COVERINGS.has(`${totalSeats},${baseOffline},${atlasOffline}`);
+  const boundOp = isExactBound ? "=" : ">=";
+  return {
+    design_notation: `C(${totalSeats},${baseOffline},${atlasOffline})${boundOp}${proofCount}`,
+    is_exact_bound: isExactBound,
+    proof_count: proofCount,
+    base_offline_tolerance: baseOffline,
+    atlas_offline_tolerance: atlasOffline,
+    offline_tolerance_gap: baseOffline - atlasOffline,
+    pause_only: true,
+    requires_expiry_and_epoch_nonce: true,
+    bypasses_reveal_accountability: true,
+    tolerance_flag:
+      `Pause-only Atlas tolerates ${atlasOffline} offline seats vs ` +
+      `${baseOffline} offline seats for live ${threshold}-of-${totalSeats}`,
+  };
+}
+
+function evaluateSequencerCaps(payloadBytes) {
+  const caps = [
+    ["l1_op_base", GETH_POOL_TX_SIZE_CAP],
+    ["arbitrum", ARBITRUM_TX_SIZE_CAP],
+    ["linea", LINEA_TX_SIZE_CAP],
+  ];
+  const out = {};
+  for (const [netId, cap] of caps) {
+    const fits = payloadBytes <= cap;
+    out[netId] = {
+      cap_bytes: cap,
+      fits: fits,
+      margin_bytes: cap - payloadBytes,
+      dcfs_chunks_required: fits ? 1 : ceilDiv(payloadBytes, cap - 1024),
+    };
+  }
+  return out;
+}
+
+function evaluateCompact128Variant(variantName, network, eip7976) {
+  const spec = COMPACT128_VARIANTS[variantName];
+  const rlpBytes = spec.rlp_bytes;
+  const rawGasUsed = spec.raw_gas_used;
+  const rawEstimatedGas = spec.raw_estimated_gas;
+  const adapterGasUsed = rawGasUsed + COMPACT128_ADAPTER_COPY_OVERHEAD;
+  const eip150Holdback = ceilDiv(adapterGasUsed, EIP_150_DIVISOR);
+  const outerGasLimit = rawEstimatedGas + COMPACT128_ADAPTER_COPY_OVERHEAD + eip150Holdback;
+
+  const floorPerByte = eip7976 ? EIP_7976_FLOOR_GAS_PER_BYTE : EIP_7623_FLOOR_GAS_PER_BYTE;
+  const calldataFloorGas = TX_BASE_GAS + rlpBytes * floorPerByte;
+  const gasUsed = Math.max(adapterGasUsed, calldataFloorGas);
+  const gasRegime = calldataFloorGas > adapterGasUsed ? "FLOOR_BOUND" : "EXEC_BOUND";
+
+  const eip7825Pass = outerGasLimit <= EIP_7825_TX_GAS_CAP;
+  const seqFit = evaluateSequencerCaps(rlpBytes);
+  const activeSizePass = seqFit[network].fits;
+
+  let verdict;
+  let fallback;
+  if (!eip7825Pass) {
+    verdict = "REJECTED_EIP7825_PUBLIC_MEMPOOL";
+    fallback =
+      "Use C64 adapter (for N <= 64) or 2-tx DCFS split; " +
+      "never route C128 adapter through EIP-7825 public mempool.";
+  } else if (!activeSizePass) {
+    const chunks = seqFit[network].dcfs_chunks_required;
+    verdict = chunks === 2 ? "SIZE_FAIL_USE_2TX_DCFS" : "SIZE_FAIL_USE_MULTI_TX_DCFS";
+    fallback = `Split proof via ${chunks}-tx DCFS for ${NETWORK_PROFILES[network].label}.`;
+  } else {
+    verdict = "TIGHT_PENDING_LIVE_ESTIMATE_GAS";
+    fallback =
+      "Fits EIP-7825 tightly (~16.68M outer gasLimit, pending live Sepolia " +
+      "estimateGas & distinct-key receipt); 2-tx DCFS removes EIP-150 headroom risk.";
+  }
+
+  return {
+    variant: variantName,
+    max_seats: spec.max_seats,
+    rlp_bytes: rlpBytes,
+    raw_gas_used: rawGasUsed,
+    raw_estimated_gas: rawEstimatedGas,
+    adapter_gas_used: adapterGasUsed,
+    eip150_holdback_gas: eip150Holdback,
+    outer_gas_limit: outerGasLimit,
+    calldata_floor_gas: calldataFloorGas,
+    gas_used: gasUsed,
+    gas_regime: gasRegime,
+    eip7825_pass: eip7825Pass,
+    eip7825_margin_gas: EIP_7825_TX_GAS_CAP - outerGasLimit,
+    sequencer_fit: seqFit,
+    active_network_size_pass: activeSizePass,
+    public_mempool_1tx_fit: eip7825Pass && activeSizePass && seqFit.l1_op_base.fits,
+    verdict: verdict,
+    fallback: fallback,
+  };
+}
+
+function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip7976 = true) {
+  validateSecurityTier(railId);
+  validateCouncilGeometry(totalSeats, threshold);
+  if (!Object.prototype.hasOwnProperty.call(NETWORK_PROFILES, network)) {
+    throw new Error(`Unknown network profile: ${network}`);
+  }
+  const floorPerByte = eip7976 ? EIP_7976_FLOOR_GAS_PER_BYTE : EIP_7623_FLOOR_GAS_PER_BYTE;
+
+  if (railId === "direct_slh_dsa_128s") {
+    const calldataBytes = threshold * SLH_DSA_SIG_BYTES + SLH_DSA_FRAMING_BASE_BYTES;
+    const frameExecGas = threshold * SLH_DSA_FRAME_EXEC_GAS_PER_SIG;
+    const execGas = TX_BASE_GAS + threshold * SLH_DSA_TX_GAS_PER_SIG;
+    const calldataFloorGas = TX_BASE_GAS + calldataBytes * floorPerByte;
+    const gasUsed = Math.max(execGas, calldataFloorGas);
+    const outerGasLimit = gasUsed;
+    const gasRegime = calldataFloorGas > execGas ? "FLOOR_BOUND" : "EXEC_BOUND";
+    const eip7825Pass = outerGasLimit <= EIP_7825_TX_GAS_CAP;
+    const seqFit = evaluateSequencerCaps(calldataBytes);
+    const activeSizePass = seqFit[network].fits;
+    let verdict = "PASS_PUBLIC_MEMPOOL";
+    if (!eip7825Pass) verdict = "GAS_FAIL_EIP7825";
+    else if (!activeSizePass) verdict = "SIZE_FAIL_SEQUENCER_CAP";
+
+    const singleL2Gas = Math.max(
+      V090_FP4_SINGLE_L2_EXEC_GAS,
+      TX_BASE_GAS + V090_FP4_SINGLE_L2_WIRE_BYTES * floorPerByte
+    );
+    const dynamicCrossoverT = Math.floor((singleL2Gas - TX_BASE_GAS) / SLH_DSA_TX_GAS_PER_SIG) + 1;
+    const regimeLabel = eip7976 ? "EIP-7976" : "EIP-7623";
+
+    return {
+      rail_id: railId,
+      name: "Direct SLH-DSA-SHA2-128s (GlauxSlhVerifier)",
+      scheme_scope: ["SLH-DSA-SHA2-128s"],
+      security_tier: "NIST-Cat1-Stateless-FIPS205",
+      calldata_or_rlp_bytes: calldataBytes,
+      frame_exec_gas: frameExecGas,
+      exec_gas_used: execGas,
+      calldata_floor_gas: calldataFloorGas,
+      gas_used: gasUsed,
+      eip150_holdback_gas: 0,
+      outer_gas_limit: outerGasLimit,
+      gas_regime: gasRegime,
+      eip7825_pass: eip7825Pass,
+      eip7825_margin_gas: EIP_7825_TX_GAS_CAP - outerGasLimit,
+      sequencer_fit: seqFit,
+      active_network_size_pass: activeSizePass,
+      public_mempool_1tx_fit: eip7825Pass && activeSizePass && seqFit.l1_op_base.fits,
+      verdict: verdict,
+      notes:
+        "Prover-free stateless fallback (2,058 B runtime, 0 storage); " +
+        `beats v0.9.0 Fp4 Single-L2 for t < ${dynamicCrossoverT} under ${regimeLabel}.`,
+    };
+  }
+
+  if (railId === "direct_leansphincs_160") {
+    const calldataBytes = threshold * LEANSPHINCS_SIG_ABI_BYTES + LEANSPHINCS_FRAMING_BASE_BYTES;
+    const execGas =
+      TX_BASE_GAS +
+      threshold * LEANSPHINCS_EXEC_GAS_PER_SIG +
+      calldataBytes * LEANSPHINCS_CALLDATA_STD_GAS_PER_BYTE;
+    const calldataFloorGas = TX_BASE_GAS + calldataBytes * floorPerByte;
+    const gasUsed = Math.max(execGas, calldataFloorGas);
+    const outerGasLimit = gasUsed;
+    const gasRegime = calldataFloorGas > execGas ? "FLOOR_BOUND" : "EXEC_BOUND";
+    const eip7825Pass = outerGasLimit <= EIP_7825_TX_GAS_CAP;
+    const seqFit = evaluateSequencerCaps(calldataBytes);
+    const activeSizePass = seqFit[network].fits;
+    let verdict = "PASS_PUBLIC_MEMPOOL";
+    if (!eip7825Pass) verdict = "GAS_FAIL_EIP7825";
+    else if (!activeSizePass) verdict = "SIZE_FAIL_SEQUENCER_CAP";
+
+    return {
+      rail_id: railId,
+      name: "Direct leanSPHINCS-160 (Direct-Mode Only)",
+      scheme_scope: ["leanSPHINCS-160"],
+      security_tier: "Direct-Hash-160 (STARK Fp3 Retired)",
+      calldata_or_rlp_bytes: calldataBytes,
+      exec_gas_used: execGas,
+      calldata_floor_gas: calldataFloorGas,
+      gas_used: gasUsed,
+      eip150_holdback_gas: 0,
+      outer_gas_limit: outerGasLimit,
+      gas_regime: gasRegime,
+      eip7825_pass: eip7825Pass,
+      eip7825_margin_gas: EIP_7825_TX_GAS_CAP - outerGasLimit,
+      sequencer_fit: seqFit,
+      active_network_size_pass: activeSizePass,
+      public_mempool_1tx_fit: eip7825Pass && activeSizePass && seqFit.l1_op_base.fits,
+      verdict: verdict,
+      max_t_l1_128kib: Math.floor(
+        (GETH_POOL_TX_SIZE_CAP - LEANSPHINCS_FRAMING_BASE_BYTES) / LEANSPHINCS_SIG_ABI_BYTES
+      ),
+      max_t_arbitrum_95kb: Math.floor(
+        (ARBITRUM_TX_SIZE_CAP - LEANSPHINCS_FRAMING_BASE_BYTES) / LEANSPHINCS_SIG_ABI_BYTES
+      ),
+      max_t_linea_60kb: Math.floor(
+        (LINEA_TX_SIZE_CAP - LEANSPHINCS_FRAMING_BASE_BYTES) / LEANSPHINCS_SIG_ABI_BYTES
+      ),
+      notes:
+        "Floor-bound under EIP-7976 (>=4.11M at t=9); max t <= 18 under " +
+        "128 KiB Geth pool, t <= 13 on Arbitrum 95 KB, t <= 8 on Linea 60 KB. " +
+        "Direct-mode only (v0.9.0 Fp3 STARK retired).",
+    };
+  }
+
+  if (railId === "fp4_compact128_v2_adapter") {
+    const c64 = evaluateCompact128Variant("C64", network, eip7976);
+    const c128 = evaluateCompact128Variant("C128", network, eip7976);
+    const selectedKey = totalSeats <= 64 ? "C64" : "C128";
+    const selected = selectedKey === "C64" ? c64 : c128;
+
+    return {
+      rail_id: railId,
+      name: "Fp4Compact128V2Erc8569Adapter (SLH-DSA 128-bit Fp4)",
+      scheme_scope: ["SLH-DSA-SHA2-128s"],
+      security_tier: "128-bit-Fp4-Johnson-m4 (B=2048,g=28,q=19,K320; 129.16b / 106.7b BHT)",
+      selected_variant: selectedKey,
+      calldata_or_rlp_bytes: selected.rlp_bytes,
+      exec_gas_used: selected.adapter_gas_used,
+      calldata_floor_gas: selected.calldata_floor_gas,
+      gas_used: selected.gas_used,
+      eip150_holdback_gas: selected.eip150_holdback_gas,
+      outer_gas_limit: selected.outer_gas_limit,
+      gas_regime: selected.gas_regime,
+      eip7825_pass: selected.eip7825_pass,
+      eip7825_margin_gas: selected.eip7825_margin_gas,
+      sequencer_fit: selected.sequencer_fit,
+      active_network_size_pass: selected.active_network_size_pass,
+      public_mempool_1tx_fit: selected.public_mempool_1tx_fit,
+      verdict: selected.verdict,
+      fallback: selected.fallback,
+      variants: { C64: c64, C128: c128 },
+      notes:
+        "C64 ~16.68M outer gasLimit is tight pending live estimateGas & " +
+        "distinct-key receipt; C128 ~16.83M > 16.78M is REJECTED on public " +
+        "mempool; 121 KB fails Arbitrum 95 KB & Linea 60 KB (use 2-tx DCFS).",
+    };
+  }
+
+  if (railId === "v090_fp4_single_l2") {
+    const wireBytes = V090_FP4_SINGLE_L2_WIRE_BYTES;
+    const execGas = V090_FP4_SINGLE_L2_EXEC_GAS;
+    const floorExclBase = wireBytes * floorPerByte;
+    const calldataFloorGas = TX_BASE_GAS + floorExclBase;
+    const gasUsed = Math.max(execGas, calldataFloorGas);
+    const outerGasLimit = gasUsed;
+    const gasRegime = calldataFloorGas > execGas ? "FLOOR_BOUND" : "EXEC_BOUND";
+    const eip7825Pass = outerGasLimit <= EIP_7825_TX_GAS_CAP;
+    const seqFit = evaluateSequencerCaps(wireBytes);
+    const activeSizePass = seqFit[network].fits;
+    const directSlhGas = TX_BASE_GAS + threshold * SLH_DSA_TX_GAS_PER_SIG;
+    const crossoverT = Math.floor((gasUsed - TX_BASE_GAS) / SLH_DSA_TX_GAS_PER_SIG) + 1;
+    const beatsDirectSlh = gasUsed < directSlhGas;
+
+    let verdict;
+    let fallback;
+    if (NETWORK_PROFILES[network].supports_private_builder_eip7934) {
+      verdict = "SIZE_FAIL_PRIVATE_BUILDER_EIP7934";
+      fallback =
+        "Wire (>128 KiB) fails Geth public mempool policy; route via " +
+        "L1 private builder + EIP-7934 (~10 MiB block RLP).";
+    } else {
+      verdict = "SIZE_FAIL_SEQUENCER_CAP";
+      fallback =
+        `Wire (${wireBytes} B) exceeds ${NETWORK_PROFILES[network].label} ` +
+        "sequencer cap; settle on L1 private builder + EIP-7934 or use 2-tx+ DCFS.";
+    }
+
+    return {
+      rail_id: railId,
+      name: "v0.9.0 128-bit Fp4 Single-L2 (SLH-DSA / Falcon-512 / leanXMSS)",
+      scheme_scope: [...FP4_128BIT_ALLOWED_SCHEMES],
+      security_tier: "128-bit-Fp4-Johnson-m4 (B=1024,g=28,q=21,K320; 129.20b / 106.7b BHT)",
+      calldata_or_rlp_bytes: wireBytes,
+      exec_gas_used: execGas,
+      calldata_floor_gas: calldataFloorGas,
+      calldata_floor_excl_base_gas: floorExclBase,
+      gas_used: gasUsed,
+      eip150_holdback_gas: 0,
+      outer_gas_limit: outerGasLimit,
+      gas_regime: gasRegime,
+      eip7825_pass: eip7825Pass,
+      eip7825_margin_gas: EIP_7825_TX_GAS_CAP - outerGasLimit,
+      sequencer_fit: seqFit,
+      active_network_size_pass: activeSizePass,
+      public_mempool_1tx_fit: false,
+      crossover_vs_direct_slh_t: crossoverT,
+      beats_direct_slh_dsa: beatsDirectSlh,
+      verdict: verdict,
+      fallback: fallback,
+      notes:
+        `${eip7976 ? "10.98M-11.01M excl. 21k post-EIP-7976 floor" : "8.35M-8.38M exec-bound under EIP-7623"}; ` +
+        `beats Direct SLH-DSA from t >= ${crossoverT}. Excludes leanSPHINCS-160 / ` +
+        "ML-DSA-65 / Calendar-SHRINCS (retired 101-bit Fp3). " +
+        "leanXMSS requires NIST SP 800-208 state isolation.",
+    };
+  }
+
+  throw new Error(`Unknown rail_id: ${railId}`);
+}
+
+function recommendRail(rails, threshold, network) {
+  const slh = rails.direct_slh_dsa_128s;
+  const lsph = rails.direct_leansphincs_160;
+  const c128Adapter = rails.fp4_compact128_v2_adapter;
+  const singleL2 = rails.v090_fp4_single_l2;
+  const crossoverT = singleL2.crossover_vs_direct_slh_t;
+
+  if (lsph.public_mempool_1tx_fit && slh.public_mempool_1tx_fit && threshold < crossoverT) {
+    return {
+      recommended_rail: "direct_leansphincs_160",
+      stateless_fips_fallback: "direct_slh_dsa_128s",
+      rationale:
+        `For t=${threshold} (<${crossoverT}) on ${network}, direct verification clears ` +
+        "EIP-7825 and sequencer size caps without prover overhead; " +
+        "leanSPHINCS-160 minimizes gas while SLH-DSA-SHA2-128s provides FIPS 205 parity.",
+    };
+  }
+  if (slh.public_mempool_1tx_fit && threshold < crossoverT) {
+    return {
+      recommended_rail: "direct_slh_dsa_128s",
+      stateless_fips_fallback: "direct_slh_dsa_128s",
+      rationale:
+        `Direct SLH-DSA-SHA2-128s clears EIP-7825 and ${network} size cap ` +
+        `for t=${threshold} (<${crossoverT}) without a STARK prover.`,
+    };
+  }
+  if (lsph.public_mempool_1tx_fit) {
+    const fipsFallback = slh.public_mempool_1tx_fit
+      ? "direct_slh_dsa_128s"
+      : c128Adapter.public_mempool_1tx_fit
+        ? "fp4_compact128_v2_adapter"
+        : "v090_fp4_single_l2";
+    return {
+      recommended_rail: "direct_leansphincs_160",
+      stateless_fips_fallback: fipsFallback,
+      rationale:
+        `Direct leanSPHINCS-160 still fits 1-tx on ${network} for t=${threshold}; ` +
+        "for FIPS 205 SLH-DSA use direct verification (if 1-tx fits), Single-L2 " +
+        "(L1 private builder + EIP-7934), or 2-tx DCFS.",
+    };
+  }
+  if (c128Adapter.public_mempool_1tx_fit) {
+    return {
+      recommended_rail: "fp4_compact128_v2_adapter",
+      stateless_fips_fallback: "v090_fp4_single_l2",
+      rationale:
+        "C64 adapter fits <128 KiB public mempool tightly (~16.68M outer gasLimit, " +
+        "pending live estimateGas); prefer 2-tx DCFS or L1 private builder + EIP-7934 " +
+        "when headroom is required.",
+    };
+  }
+  if (singleL2.eip7825_pass && NETWORK_PROFILES[network].supports_private_builder_eip7934) {
+    const singleL2GasNote =
+      singleL2.gas_regime === "FLOOR_BOUND" ? "~11.02M post-EIP-7976" : "~8.37M under EIP-7623";
+    const fipsFallback = c128Adapter.eip7825_pass
+      ? "fp4_compact128_v2_adapter"
+      : slh.eip7825_pass
+        ? "direct_slh_dsa_128s"
+        : "v090_fp4_single_l2";
+    return {
+      recommended_rail: "v090_fp4_single_l2",
+      stateless_fips_fallback: fipsFallback,
+      rationale:
+        `For t=${threshold}, v0.9.0 128-bit Fp4 Single-L2 (${singleL2GasNote}) ` +
+        "clears EIP-7825 via L1 private builder + EIP-7934; use 2-tx DCFS for public pool.",
+    };
+  }
+  if (!c128Adapter.eip7825_pass) {
+    return {
+      recommended_rail: "v090_fp4_single_l2",
+      stateless_fips_fallback: slh.eip7825_pass ? "direct_slh_dsa_128s" : "v090_fp4_single_l2",
+      rationale:
+        `All 1-tx rails exceed ${NETWORK_PROFILES[network].label} sequencer byte cap ` +
+        "and C128 adapter exceeds EIP-7825; use 2-tx+ DCFS split or settle via " +
+        "L1 private builder + EIP-7934.",
+    };
+  }
+  return {
+    recommended_rail: "fp4_compact128_v2_adapter",
+    stateless_fips_fallback: "v090_fp4_single_l2",
+    rationale:
+      `All 1-tx rails exceed ${NETWORK_PROFILES[network].label} sequencer byte cap; ` +
+      "use 2-tx+ DCFS split on L2 or settle via L1 private builder + EIP-7934.",
+  };
+}
+
+function evaluateCouncil(
+  totalSeats,
+  threshold,
+  externalSeats,
+  network = "l1_op_base",
+  eip7976 = true,
+  externalWeightBps = null,
+  councilId = "custom",
+  councilName = "Custom L2 Security Council",
+  metadata = {}
+) {
+  const meta = metadata || {};
+  const coreVetoPresent = Boolean(meta.core_veto_present);
+  const stage2 = evaluateL2BeatStage2(
+    totalSeats,
+    threshold,
+    externalSeats,
+    externalWeightBps,
+    coreVetoPresent
+  );
+  const atlas = evaluateQuorumAtlas(totalSeats, threshold);
+  const rails = {};
+  for (const rid of RAIL_IDS) {
+    rails[rid] = evaluateRail(rid, totalSeats, threshold, network, eip7976);
+  }
+  const rec = recommendRail(rails, threshold, network);
+  return {
+    council_id: councilId,
+    council_name: councilName,
+    network: NETWORK_PROFILES[network],
+    eip7976_active: eip7976,
+    floor_gas_per_byte: eip7976 ? EIP_7976_FLOOR_GAS_PER_BYTE : EIP_7623_FLOOR_GAS_PER_BYTE,
+    metadata: metadata || {},
+    l2beat_stage2: stage2,
+    quorum_atlas: atlas,
+    rails: rails,
+    retired_tier_guard: {
+      status: "RETIRED_SECURITY_TIER",
+      blocked_profiles: Array.from(RETIRED_FP3_PROFILES).sort(),
+      fp4_128bit_allowed_schemes: [...FP4_128BIT_ALLOWED_SCHEMES],
+      direct_only_council_schemes: [...DIRECT_ONLY_COUNCIL_SCHEMES],
+    },
+    recommendation: rec,
+  };
+}
+
+function evaluatePreset(presetId, networkOverride = null, eip7976 = true) {
+  if (!Object.prototype.hasOwnProperty.call(COUNCIL_PRESETS, presetId)) {
+    throw new Error(`Unknown council preset: ${presetId}`);
+  }
+  const p = COUNCIL_PRESETS[presetId];
+  const net = networkOverride !== null ? networkOverride : p.network;
+  const meta = {
+    l2beat_stage: p.l2beat_stage,
+    governance_summary: p.governance_summary,
+    pq_roadmap: p.pq_roadmap,
+    nested_note: p.nested_note,
+    core_veto_present: p.core_veto_present,
+    optional_preset: p.optional_preset,
+  };
+  return evaluateCouncil(
+    p.total_seats,
+    p.threshold,
+    p.external_seats,
+    net,
+    eip7976,
+    null,
+    p.id,
+    p.name,
+    meta
+  );
+}
+// === ENGINE_END ===
+
+function escapeHtml(raw) {
+  return String(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtInt(n) {
+  return Number(n).toLocaleString("en-US");
+}
+
+function fmtPct(r) {
+  return (r * 100).toFixed(2) + "%";
+}
+
+function badge(text, cls) {
+  return `<span class="badge ${escapeHtml(cls)}">${escapeHtml(text)}</span>`;
+}
+
+function verdictClass(verdict) {
+  if (verdict === "PASS_PUBLIC_MEMPOOL") return "pass";
+  if (verdict === "TIGHT_PENDING_LIVE_ESTIMATE_GAS") return "warn";
+  return "fail";
+}
+
+const presetSelect = document.getElementById("presetSelect");
+const networkSelect = document.getElementById("networkSelect");
+const inputN = document.getElementById("inputN");
+const inputT = document.getElementById("inputT");
+const inputExt = document.getElementById("inputExt");
+const toggleEip7976 = document.getElementById("toggleEip7976");
+const themeToggle = document.getElementById("themeToggle");
+
+function initPresets() {
+  const keys = Object.keys(COUNCIL_PRESETS);
+  for (const k of keys) {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = COUNCIL_PRESETS[k].name;
+    presetSelect.appendChild(opt);
+  }
+  const customOpt = document.createElement("option");
+  customOpt.value = "custom";
+  customOpt.textContent = "Custom (N, t, external_seats)";
+  presetSelect.appendChild(customOpt);
+  presetSelect.value = "arbitrum-emergency-9of12";
+  syncFromPreset();
+}
+
+function syncFromPreset() {
+  const key = presetSelect.value;
+  if (key !== "custom" && Object.prototype.hasOwnProperty.call(COUNCIL_PRESETS, key)) {
+    const p = COUNCIL_PRESETS[key];
+    inputN.value = String(p.total_seats);
+    inputT.value = String(p.threshold);
+    inputExt.value = String(p.external_seats);
+    networkSelect.value = p.network;
+  }
+  render();
+}
+
+function render() {
+  const nVal = Math.max(1, Math.min(128, parseInt(inputN.value, 10) || 1));
+  const tVal = Math.max(1, Math.min(nVal, parseInt(inputT.value, 10) || 1));
+  const extVal = Math.max(0, Math.min(nVal, parseInt(inputExt.value, 10) || 0));
+  inputN.value = String(nVal);
+  inputT.value = String(tVal);
+  inputExt.value = String(extVal);
+
+  const net = Object.prototype.hasOwnProperty.call(NETWORK_PROFILES, networkSelect.value)
+    ? networkSelect.value
+    : "l1_op_base";
+  networkSelect.value = net;
+  const eip7976 = Boolean(toggleEip7976.checked);
+  const key = presetSelect.value;
+
+  let res;
+  if (key !== "custom" && Object.prototype.hasOwnProperty.call(COUNCIL_PRESETS, key)) {
+    const p = COUNCIL_PRESETS[key];
+    if (p.total_seats === nVal && p.threshold === tVal && p.external_seats === extVal) {
+      res = evaluatePreset(key, net, eip7976);
+    } else {
+      presetSelect.value = "custom";
+      res = evaluateCouncil(nVal, tVal, extVal, net, eip7976, null, `custom-${tVal}of${nVal}`, `Custom Council (${tVal}-of-${nVal})`);
+    }
+  } else {
+    res = evaluateCouncil(nVal, tVal, extVal, net, eip7976, null, `custom-${tVal}of${nVal}`, `Custom Council (${tVal}-of-${nVal})`);
+  }
+
+  const rec = res.recommendation;
+  document.getElementById("recommendationBox").innerHTML =
+    `<strong>Recommended Rail (${escapeHtml(res.council_name)}):</strong> ` +
+    `<span class="mono">${escapeHtml(rec.recommended_rail)}</span> ` +
+    `(stateless/fallback: <span class="mono">${escapeHtml(rec.stateless_fips_fallback)}</span>) — ` +
+    `${escapeHtml(rec.rationale)}`;
+
+  const s2 = res.l2beat_stage2;
+  const meta = res.metadata || {};
+  document.getElementById("stage2Card").innerHTML =
+    `<h2>L2BEAT Stage-2 Dual Check ${badge(s2.stage2_pass ? "PASS" : "FAIL", s2.stage2_pass ? "pass" : "fail")}</h2>` +
+    `<div class="kv"><span>Geometry / Quorum</span><span class="mono">${s2.threshold}-of-${s2.total_seats} (${fmtPct(s2.threshold_ratio)}) ${badge(s2.threshold_ok ? ">=75%" : "<75%", s2.threshold_ok ? "pass" : "fail")}</span></div>` +
+    `<div class="kv"><span>Minimum Size (>=8)</span><span class="mono">${s2.total_seats} seats ${badge(s2.min_seats_ok ? "PASS" : "FAIL", s2.min_seats_ok ? "pass" : "fail")}</span></div>` +
+    `<div class="kv"><span>External Blocking Weight (&gt;25%)</span><span class="mono">${fmtPct(s2.external_blocking_weight)} ${badge(s2.external_blocking_ok ? "PASS" : "FAIL", s2.external_blocking_ok ? "pass" : "fail")}</span></div>` +
+    `<div class="kv"><span>External Seat Share (&gt;=50%)</span><span class="mono">${s2.external_seats}/${s2.total_seats} (${fmtPct(s2.external_seat_share)}) ${badge(s2.external_seat_share_ok ? "PASS" : "FAIL", s2.external_seat_share_ok ? "pass" : "fail")}</span></div>` +
+    `<div class="kv"><span>Nested Core Veto</span><span class="mono">${s2.core_veto_present ? "PRESENT" : "NONE"} ${badge(s2.no_nested_core_veto ? "PASS" : "FAIL", s2.no_nested_core_veto ? "pass" : "fail")}</span></div>` +
+    `<div class="kv"><span>Failures</span><span class="mono">${escapeHtml(s2.failures.length ? s2.failures.join(", ") : "none")}</span></div>` +
+    (meta.governance_summary ? `<p class="note">${escapeHtml(meta.governance_summary)}</p>` : "") +
+    (meta.nested_note ? `<p class="note"><strong>Nested caveat:</strong> ${escapeHtml(meta.nested_note)}</p>` : "");
+
+  const qa = res.quorum_atlas;
+  document.getElementById("atlasCard").innerHTML =
+    `<h2>Quorum-Atlas Pause-Only Design ${badge(qa.design_notation, "warn")}</h2>` +
+    `<div class="kv"><span>Pre-Signed Pause Proofs</span><span class="mono">${fmtInt(qa.proof_count)}</span></div>` +
+    `<div class="kv"><span>Live Offline Tolerance</span><span class="mono">${qa.base_offline_tolerance} offline seats</span></div>` +
+    `<div class="kv"><span>Atlas Pause Offline Tolerance</span><span class="mono">${qa.atlas_offline_tolerance} offline seats (gap: ${qa.offline_tolerance_gap})</span></div>` +
+    `<div class="kv"><span>Scope &amp; Safety Bounds</span><span class="mono">PAUSE-ONLY + expiry + epoch nonce</span></div>` +
+    `<p class="note">${escapeHtml(qa.tolerance_flag)}. Bypasses delayed-reveal accountability; never use for upgrades or treasury movement.</p>` +
+    (meta.pq_roadmap ? `<p class="note"><strong>PQ Roadmap:</strong> ${escapeHtml(meta.pq_roadmap)}</p>` : "");
+
+  const tbody = document.getElementById("railsBody");
+  tbody.innerHTML = RAIL_IDS.map((rid) => {
+    const r = res.rails[rid];
+    const sf = r.sequencer_fit;
+    return (
+      `<tr>` +
+      `<td><strong>${escapeHtml(r.name)}</strong><div class="note">${escapeHtml(r.security_tier)}</div></td>` +
+      `<td class="num">${fmtInt(r.calldata_or_rlp_bytes)}</td>` +
+      `<td class="num">${fmtInt(r.gas_used)}</td>` +
+      `<td class="num">${fmtInt(r.outer_gas_limit)}</td>` +
+      `<td class="mono">${escapeHtml(r.gas_regime)}</td>` +
+      `<td class="center">${badge(r.eip7825_pass ? "PASS" : "FAIL", r.eip7825_pass ? "pass" : "fail")}</td>` +
+      `<td class="center">${badge(sf.l1_op_base.fits ? "PASS" : "FAIL", sf.l1_op_base.fits ? "pass" : "fail")}</td>` +
+      `<td class="center">${badge(sf.arbitrum.fits ? "PASS" : "FAIL", sf.arbitrum.fits ? "pass" : "fail")}</td>` +
+      `<td class="center">${badge(sf.linea.fits ? "PASS" : "FAIL", sf.linea.fits ? "pass" : "fail")}</td>` +
+      `<td>${badge(r.verdict, verdictClass(r.verdict))}<div class="note">${escapeHtml(r.fallback || r.notes)}</div></td>` +
+      `</tr>`
+    );
+  }).join("");
+
+  const c64 = res.rails.fp4_compact128_v2_adapter.variants.C64;
+  const c128 = res.rails.fp4_compact128_v2_adapter.variants.C128;
+  document.getElementById("compactCard").innerHTML =
+    `<h2>Fp4Compact128V2Erc8569Adapter (EIP-150 63/64 Split)</h2>` +
+    `<div class="kv"><span>C64 (N &lt;= 64, ${fmtInt(c64.rlp_bytes)} B)</span><span class="mono">outer ${fmtInt(c64.outer_gas_limit)} ${badge(c64.verdict, verdictClass(c64.verdict))}</span></div>` +
+    `<div class="kv"><span>C128 (N &lt;= 128, ${fmtInt(c128.rlp_bytes)} B)</span><span class="mono">outer ${fmtInt(c128.outer_gas_limit)} ${badge(c128.verdict, "fail")}</span></div>` +
+    `<div class="kv"><span>EIP-7825 Per-Tx Cap</span><span class="mono">${fmtInt(EIP_7825_TX_GAS_CAP)}</span></div>` +
+    `<p class="note">C128 outer gasLimit (~16.83M) exceeds EIP-7825 (16.78M) and is REJECTED on public mempool. Both C64 and C128 (~121 KB) fail Arbitrum (95 KB) and Linea (60 KB) sequencer caps; use 2-tx DCFS (3-tx on Linea).</p>`;
+}
+
+function runProfileGuardCheck() {
+  const inputEl = document.getElementById("profileCheckInput");
+  const clamped = String(inputEl.value || "").slice(0, MAX_PROFILE_ID_LEN);
+  if (inputEl.value !== clamped) {
+    inputEl.value = clamped;
+  }
+  const target = document.getElementById("profileCheckResult");
+  try {
+    const ok = validateSecurityTier(clamped);
+    target.innerHTML = `${badge(ok.status, "pass")} Profile <span class="mono">${escapeHtml(ok.profile_id)}</span> is allowed.`;
+  } catch (err) {
+    target.innerHTML = `${badge(err.code || "RETIRED_SECURITY_TIER", "fail")} ${escapeHtml(err.message)}`;
+  }
+}
+
+presetSelect.addEventListener("change", syncFromPreset);
+networkSelect.addEventListener("change", render);
+inputN.addEventListener("input", render);
+inputT.addEventListener("input", render);
+inputExt.addEventListener("input", render);
+toggleEip7976.addEventListener("change", render);
+document.getElementById("profileCheckBtn").addEventListener("click", runProfileGuardCheck);
+
+themeToggle.addEventListener("click", () => {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  themeToggle.textContent = next === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
+});
+
+initPresets();
+runProfileGuardCheck();
+  </script>
+</body>
+</html>
