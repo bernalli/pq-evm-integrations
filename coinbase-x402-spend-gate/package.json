@@ -1,0 +1,21 @@
+{
+  "name": "@glaux-kits/agentkit-x402-before-payment-gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fail-closed x402 beforePayment confirmation + rolling 24h BigInt budget gate for Coinbase AgentKit (#1576)",
+  "main": "./src/beforePaymentGate.mjs",
+  "types": "./src/types.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/types.d.ts",
+      "import": "./src/beforePaymentGate.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/beforePaymentGate.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

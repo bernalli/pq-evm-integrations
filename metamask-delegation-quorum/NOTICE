@@ -1,0 +1,14 @@
+MetaMask Delegation Framework Post-Quantum Quorum Caveat Enforcer
+Copyright 2026 @bernalli
+
+This software is licensed under the MIT License (see LICENSE-MIT), except where
+otherwise noted.
+
+Third-Party Interfaces and Attributions:
+
+1. MetaMask Delegation Framework (MetaMask/delegation-framework)
+   src/interfaces/ICaveatEnforcer.sol reproduces the ICaveatEnforcer interface
+   (src/interfaces/ICaveatEnforcer.sol) and ERC-7579 ModeCode type definition
+   (src/utils/Types.sol) from MetaMask Delegation Framework
+   (https://github.com/MetaMask/delegation-framework), dual-licensed under
+   MIT AND Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).
