@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
-      - name: Install OpenSSL 3.5.10
+      - name: Install OpenSSL 3.5.10 (shared libcrypto + CLI)
         run: |
           ossl_src=$(mktemp -d "$RUNNER_TEMP/openssl-src.XXXXXX")
           ossl_prefix="$RUNNER_TEMP/openssl-3.5.10"
@@ -37,14 +37,15 @@ jobs:
           tar -xzf "$ossl_archive" -C "$ossl_src"
           (
             cd "$ossl_src/openssl-3.5.10"
-            ./Configure linux-x86_64 no-shared no-tests no-docs no-legacy --prefix="$ossl_prefix" --openssldir="$ossl_prefix/ssl"
-            make -j"$(nproc)" build_programs
-            install -D -m 0755 apps/openssl "$ossl_prefix/bin/openssl"
+            ./Configure linux-x86_64 shared no-tests no-docs no-legacy --prefix="$ossl_prefix" --openssldir="$ossl_prefix/ssl"
+            make -j"$(nproc)"
+            make install_sw
           )
-          "$ossl_prefix/bin/openssl" version | grep -q '^OpenSSL 3\.5\.10 '
-          "$ossl_prefix/bin/openssl" list -signature-algorithms | grep -qi 'SLH-DSA-SHA2-128s'
+          LD_LIBRARY_PATH="$ossl_prefix/lib64:$ossl_prefix/lib" "$ossl_prefix/bin/openssl" version | grep -q '^OpenSSL 3\.5\.10 '
+          LD_LIBRARY_PATH="$ossl_prefix/lib64:$ossl_prefix/lib" "$ossl_prefix/bin/openssl" list -signature-algorithms | grep -qi 'SLH-DSA-SHA2-128s'
           printf '%s\n' "$ossl_prefix/bin" >> "$GITHUB_PATH"
           printf 'OPENSSL=%s/bin/openssl\n' "$ossl_prefix" >> "$GITHUB_ENV"
+          printf 'LD_LIBRARY_PATH=%s/lib64:%s/lib\n' "$ossl_prefix" "$ossl_prefix" >> "$GITHUB_ENV"
       - name: Run Node test suites
         run: |
           node --test coinbase-x402-spend-gate/test/*.test.mjs

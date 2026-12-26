@@ -31,13 +31,9 @@ Thirteen self-contained post-quantum EVM adapters, NIST FIPS 205 ACVP test harne
 
 ## Attribution
 
+Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli)).
 AI tools assisted with implementation and review.
 
 ## Security & Contact
 
 Report security issues privately to `glaux-eth@protonmail.com` (see [SECURITY.md](SECURITY.md)).
-
-## Attribution
-
-Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli)).
-AI tools assisted with implementation and review.
