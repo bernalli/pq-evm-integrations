@@ -651,7 +651,7 @@ export function computeCalldataFloors(totalBytes, zeroBytes = null) {
 
 // Compute EntryPoint unused-gas penalty (10%):
 // - EP v0.7 pools callGasLimit + paymasterPostOpGasLimit before applying the 10% floor (threshold_gas = 0).
-// - EP v0.8/v0.9 applies 10% per field when unused gas >= 40,000.
+// - EP v0.8/v0.9 applies 10% per field when unused gas > 40,000.
 export function computeUnusedGasPenalty(epVersion, unusedCallGas, unusedPostOpGas) {
   if (typeof epVersion !== "string" || !ENTRYPOINT_VERSIONS.includes(epVersion)) {
     throw new RangeError(`Unsupported ep_version: ${JSON.stringify(epVersion)}`);
@@ -672,11 +672,11 @@ export function computeUnusedGasPenalty(epVersion, unusedCallGas, unusedPostOpGa
   } else {
     thresholdGas = UNUSED_GAS_PENALTY_THRESHOLD;
     callPenalty =
-      uCgl >= UNUSED_GAS_PENALTY_THRESHOLD
+      uCgl > UNUSED_GAS_PENALTY_THRESHOLD
         ? Math.floor((uCgl * UNUSED_GAS_PENALTY_PERCENT) / 100)
         : 0;
     postOpPenalty =
-      uPost >= UNUSED_GAS_PENALTY_THRESHOLD
+      uPost > UNUSED_GAS_PENALTY_THRESHOLD
         ? Math.floor((uPost * UNUSED_GAS_PENALTY_PERCENT) / 100)
         : 0;
     totalPenalty = callPenalty + postOpPenalty;
@@ -1254,21 +1254,21 @@ export function generateVectors() {
       },
     ],
     [
-      "penalty_v08_boundary_39999",
-      {
-        workload_id: "slh_dsa_single",
-        provider_id: "pimlico",
-        ep_version: "v0.8",
-        unused_call_gas: 39_999,
-      },
-    ],
-    [
       "penalty_v08_boundary_40000",
       {
         workload_id: "slh_dsa_single",
         provider_id: "pimlico",
         ep_version: "v0.8",
         unused_call_gas: 40_000,
+      },
+    ],
+    [
+      "penalty_v08_boundary_40001",
+      {
+        workload_id: "slh_dsa_single",
+        provider_id: "pimlico",
+        ep_version: "v0.8",
+        unused_call_gas: 40_001,
       },
     ],
     [
@@ -1458,7 +1458,7 @@ export function runSelfTest() {
   const pV07Pool = computeUnusedGasPenalty("v0.7", 25_000, 25_000);
   const pV07_1m = computeUnusedGasPenalty("v0.7", 1_000_000, 0);
   const pV08 = computeUnusedGasPenalty("v0.8", 1_000_000, 50_000);
-  const pBdr = computeUnusedGasPenalty("v0.9", 39_999, 40_000);
+  const pBdr = computeUnusedGasPenalty("v0.9", 40_000, 40_001);
   check(
     "penalty_v07_30k_no_threshold",
     pV07_30k.penalty_active &&
@@ -1531,8 +1531,8 @@ export function canonicalJson(obj) {
 }
 
 function parseIntArg(flag, value) {
-  if (value === undefined || !/^-?\d+$/.test(value)) {
-    throw new Error(`${flag} requires an integer value`);
+  if (value === undefined || value.length > 32 || !/^\d+$/.test(value)) {
+    throw new Error(`${flag} requires an unsigned ASCII integer value`);
   }
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed)) {
@@ -1620,7 +1620,11 @@ function parseCliArgs(argv) {
     };
 
     if (token === "-h" || token === "--help") {
+      if (eqVal !== undefined) {
+        throw new Error(`${token} does not accept a value`);
+      }
       actions.help = true;
+      return { actions, planOpts };
     } else if (token === "--self-test") {
       actions.self_test = true;
     } else if (token === "--list-presets") {
