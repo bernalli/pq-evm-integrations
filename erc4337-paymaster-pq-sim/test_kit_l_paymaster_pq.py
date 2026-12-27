@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import os
 import re
@@ -18,10 +19,13 @@ KIT_DIR = Path(__file__).resolve().parent
 SIM_PY = KIT_DIR / "paymaster_pq_sim.py"
 SIM_MJS = KIT_DIR / "paymaster_pq_sim.mjs"
 
-if str(KIT_DIR) not in sys.path:
-    sys.path.insert(0, str(KIT_DIR))
-
-import paymaster_pq_sim as sim
+sim = sys.modules.get("paymaster_pq_sim")
+if sim is None:
+    _SPEC = importlib.util.spec_from_file_location("paymaster_pq_sim", SIM_PY)
+    assert _SPEC is not None and _SPEC.loader is not None
+    sim = importlib.util.module_from_spec(_SPEC)
+    sys.modules["paymaster_pq_sim"] = sim
+    _SPEC.loader.exec_module(sim)
 
 # Base64-encoded lowercase forbidden tokens so the test file never embeds them literally.
 _FORBIDDEN_TOKENS_B64 = (
@@ -129,7 +133,7 @@ class TestKitLProtocolAndEconomics(unittest.TestCase):
             self.assertEqual(p_1m["penalty_percent"], 10)
             self.assertEqual(p_1m["total_unused_penalty_gas"], 100_000)
 
-        # EP v0.8 & v0.9: per-leg 40,000 threshold (30k, 25k+25k, 39,999 -> 0; 40,000 -> 4,000)
+        # EP v0.8 & v0.9: per-leg strict > 40,000 threshold (30k, 25k+25k, 40,000 -> 0; 40,001 -> 4,000)
         for ep in ("v0.8", "v0.9"):
             p_30k = sim.compute_unused_gas_penalty(ep, 30_000, 0)
             self.assertEqual(p_30k["threshold_gas"], 40_000)
@@ -138,14 +142,29 @@ class TestKitLProtocolAndEconomics(unittest.TestCase):
             p_25k_pool = sim.compute_unused_gas_penalty(ep, 25_000, 25_000)
             self.assertEqual(p_25k_pool["total_unused_penalty_gas"], 0)
 
-            p_below = sim.compute_unused_gas_penalty(ep, 39_999, 39_999)
-            self.assertTrue(p_below["penalty_active"])
-            self.assertEqual(p_below["total_unused_penalty_gas"], 0)
-
             p_exact = sim.compute_unused_gas_penalty(ep, 40_000, 40_000)
-            self.assertEqual(p_exact["call_unused_penalty_gas"], 4_000)
-            self.assertEqual(p_exact["post_op_unused_penalty_gas"], 4_000)
-            self.assertEqual(p_exact["total_unused_penalty_gas"], 8_000)
+            self.assertTrue(p_exact["penalty_active"])
+            self.assertEqual(p_exact["call_unused_penalty_gas"], 0)
+            self.assertEqual(p_exact["post_op_unused_penalty_gas"], 0)
+            self.assertEqual(p_exact["total_unused_penalty_gas"], 0)
+
+            p_above = sim.compute_unused_gas_penalty(ep, 40_001, 40_001)
+            self.assertEqual(p_above["call_unused_penalty_gas"], 4_000)
+            self.assertEqual(p_above["post_op_unused_penalty_gas"], 4_000)
+            self.assertEqual(p_above["total_unused_penalty_gas"], 8_000)
+
+        # CLI unsigned ASCII-only safe-integer parity across Python and Node (incl. --list-presets)
+        for bad_int in ("\u0661\u0660", "+10", "-0", "-1", "9007199254740992", "0" * 40 + "1"):
+            self.assertEqual(_run_py("--unused-call-gas", bad_int).returncode, 2, bad_int)
+            self.assertEqual(_run_node("--unused-call-gas", bad_int).returncode, 2, bad_int)
+        self.assertEqual(_run_py("--list-presets", "--unused-call-gas=-1").returncode, 2)
+        self.assertEqual(_run_node("--list-presets", "--unused-call-gas=-1").returncode, 2)
+        self.assertEqual(_run_py("--list-presets", "--unused-call-gas=9007199254740992").returncode, 2)
+        self.assertEqual(_run_node("--list-presets", "--unused-call-gas=9007199254740992").returncode, 2)
+        self.assertEqual(_run_py("--help", "--unused-call-gas=-1").returncode, 0)
+        self.assertEqual(_run_node("--help", "--unused-call-gas=-1").returncode, 0)
+        self.assertEqual(_run_py("--unused-call-gas=-1", "--help").returncode, 2)
+        self.assertEqual(_run_node("--unused-call-gas=-1", "--help").returncode, 2)
 
     def test_migra_native_eip1559_relay_and_forced_4337_comparison(self) -> None:
         res_native = sim.plan_migration_funding(
@@ -546,6 +565,15 @@ class TestKitLPythonNodeParity(unittest.TestCase):
         self.assertEqual(len(payload["matrix_vectors"]), 900)
         self.assertEqual(payload["edge_count"], 12)
         self.assertEqual(len(payload["edge_vectors"]), 12)
+        edges_by_id = {v["case_id"]: v["result"] for v in payload["edge_vectors"]}
+        self.assertEqual(
+            edges_by_id["penalty_v08_boundary_40000"]["unused_gas_penalty"]["total_unused_penalty_gas"],
+            0,
+        )
+        self.assertEqual(
+            edges_by_id["penalty_v08_boundary_40001"]["unused_gas_penalty"]["total_unused_penalty_gas"],
+            4_000,
+        )
         # Confirm every single one of the 5 canonical routes is exercised across the vectors
         matrix_routes = {v["primary_route"] for v in payload["matrix_vectors"]}
         edge_routes = {v["result"]["routing"]["primary_route"] for v in payload["edge_vectors"]}

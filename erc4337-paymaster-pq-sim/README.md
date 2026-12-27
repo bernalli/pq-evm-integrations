@@ -18,7 +18,7 @@ Dual-runtime (`paymaster_pq_sim.py` + `paymaster_pq_sim.mjs`) simulator with **b
 - **EntryPoint `v0.9` Parallel Signing:** `PAYMASTER_SIG_MAGIC = 0x22e325a297439656` enables parallel PQ and paymaster signing without serial `AA34` invalidation risk present on `v0.7`/`v0.8` (plus Candide `signingPhase: "commit" | "finalize"`).
 - **Unused-Gas Penalty (`v0.7` / `v0.8` / `v0.9`):** `UNUSED_GAS_PENALTY_PERCENT = 10%` across all three EntryPoint versions:
   - **`v0.7`:** pools `callGasLimit + paymasterPostOpGasLimit` unused execution gas with **no threshold** (`threshold_gas = 0`) before applying the `10%` floor (`(pooled_unused * 10) // 100`; `call_unused_penalty_gas + post_op_unused_penalty_gas == total_unused_penalty_gas`). For example, `30,000` unused CGL burns `3,000` gas, and `25,000 + 25,000` pooled unused gas burns `5,000` gas.
-  - **`v0.8` / `v0.9`:** applied per field whenever unused `callGasLimit` or `paymasterPostOpGasLimit >= 40,000` (`threshold_gas = 40,000`). Static `1,000,000` gas padding burns `100,000` gas on `v0.7`, `v0.8`, and `v0.9`.
+  - **`v0.8` / `v0.9`:** applied per field whenever unused `callGasLimit` or `paymasterPostOpGasLimit > 40,000` (`threshold_gas = 40,000`; `40,000` incurs `0` penalty, `40,001` incurs `4,000`). Static `1,000,000` gas padding burns `100,000` gas on `v0.7`, `v0.8`, and `v0.9`.
 - **Worst-Case Pre-Charge & `AA31 / EREP-010` Burst Deposit Sizing:**
   - `maxCost = (preVerificationGas + callGasLimit + verificationGasLimit + paymasterVerificationGasLimit + paymasterPostOpGasLimit) * maxFeePerGas`
   - Burst `depositTo()` pre-funding for `N` concurrent pending PQ operations = `ceil(N * maxCost * (10000 + safetyHeadroomBps) / 10000)`.

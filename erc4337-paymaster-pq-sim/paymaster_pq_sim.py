@@ -5,7 +5,7 @@ Zero-dependency Python 3 stdlib library and CLI mirroring `paymaster_pq_sim.mjs`
 with exact deterministic JSON parity (`diff = 0`).
 
 Models EntryPoint v0.7/v0.8/v0.9 rules (`PAYMASTER_SIG_MAGIC`, 10% unused-gas
-penalty — pooled with 0 threshold on v0.7, per-field at >= 40,000 gas on v0.8/v0.9,
+penalty — pooled with 0 threshold on v0.7, per-field at > 40,000 gas on v0.8/v0.9,
 AA31/EREP-010 burst depositTo() sizing, SREP-010 and STO-033/040/041 staking rules),
 EIP-7623 vs EIP-7976+EIP-2780 calldata floors,
 EIP-7825 16,777,216 gas/tx cap, Geth 128 KiB txMaxSize, L2 sequencer caps
@@ -630,7 +630,7 @@ def compute_unused_gas_penalty(
       compatibility, `call_unused_penalty_gas = (u_cgl * 10) // 100` and
       `post_op_unused_penalty_gas = total_unused_penalty_gas - call_unused_penalty_gas`,
       preserving `call_unused_penalty_gas + post_op_unused_penalty_gas == total_unused_penalty_gas`.
-    - EP v0.8 / v0.9: applies 10% per field when unused CGL or pPostOp >= 40,000.
+    - EP v0.8 / v0.9: applies 10% per field when unused CGL or pPostOp > 40,000.
     """
     if ep_version not in ENTRYPOINT_VERSIONS:
         raise ValueError(f"Unsupported ep_version: {ep_version!r}")
@@ -647,12 +647,12 @@ def compute_unused_gas_penalty(
         threshold_gas = UNUSED_GAS_PENALTY_THRESHOLD
         call_penalty = (
             (u_cgl * UNUSED_GAS_PENALTY_PERCENT) // 100
-            if u_cgl >= UNUSED_GAS_PENALTY_THRESHOLD
+            if u_cgl > UNUSED_GAS_PENALTY_THRESHOLD
             else 0
         )
         post_op_penalty = (
             (u_post * UNUSED_GAS_PENALTY_PERCENT) // 100
-            if u_post >= UNUSED_GAS_PENALTY_THRESHOLD
+            if u_post > UNUSED_GAS_PENALTY_THRESHOLD
             else 0
         )
         total_penalty = call_penalty + post_op_penalty
@@ -1180,14 +1180,14 @@ def generate_vectors() -> dict[str, Any]:
              "unused_call_gas": 25_000, "unused_post_op_gas": 25_000},
         ),
         (
-            "penalty_v08_boundary_39999",
-            {"workload_id": "slh_dsa_single", "provider_id": "pimlico", "ep_version": "v0.8",
-             "unused_call_gas": 39_999},
-        ),
-        (
             "penalty_v08_boundary_40000",
             {"workload_id": "slh_dsa_single", "provider_id": "pimlico", "ep_version": "v0.8",
              "unused_call_gas": 40_000},
+        ),
+        (
+            "penalty_v08_boundary_40001",
+            {"workload_id": "slh_dsa_single", "provider_id": "pimlico", "ep_version": "v0.8",
+             "unused_call_gas": 40_001},
         ),
         (
             "penalty_v09_1m_padding_and_postop",
@@ -1302,7 +1302,7 @@ def run_self_test() -> dict[str, Any]:
     p_v07_pool = compute_unused_gas_penalty("v0.7", 25_000, 25_000)
     p_v07_1m = compute_unused_gas_penalty("v0.7", 1_000_000, 0)
     p_v08 = compute_unused_gas_penalty("v0.8", 1_000_000, 50_000)
-    p_bdr = compute_unused_gas_penalty("v0.9", 39_999, 40_000)
+    p_bdr = compute_unused_gas_penalty("v0.9", 40_000, 40_001)
     check(
         "penalty_v07_30k_no_threshold",
         p_v07_30k["penalty_active"]
@@ -1337,6 +1337,19 @@ def _canonical_json(obj: Any) -> str:
     return json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=True)
 
 
+_MAX_SAFE_JS_INT = (1 << 53) - 1
+_MAX_CLI_INT_LEN = 32
+
+
+def _ascii_int(raw: str) -> int:
+    if not (raw and len(raw) <= _MAX_CLI_INT_LEN and raw.isascii() and raw.isdigit()):
+        raise argparse.ArgumentTypeError(f"invalid ASCII integer value: {raw!r}")
+    val = int(raw)
+    if val > _MAX_SAFE_JS_INT:
+        raise argparse.ArgumentTypeError(f"integer out of safe range: {raw!r}")
+    return val
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="ERC-4337 & EIP-7702 Paymaster PQ Sponsorship Simulator",
@@ -1350,11 +1363,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gas-price-gwei", default="10", help="Gas price in gwei (decimal)")
     parser.add_argument("--eth-price-usd", default="3000", help="ETH price in USD (decimal)")
     parser.add_argument("--payment-mode", default="verifying", help="Paymaster mode (verifying|erc20)")
-    parser.add_argument("--concurrent-ops", type=int, default=10, help="Concurrent pending ops for AA31/EREP-010")
-    parser.add_argument("--safety-headroom-bps", type=int, default=2_000, help="Burst deposit headroom in bps")
-    parser.add_argument("--unused-call-gas", type=int, default=0, help="Unused callGasLimit padding")
-    parser.add_argument("--unused-post-op-gas", type=int, default=0, help="Unused paymasterPostOpGasLimit padding")
-    parser.add_argument("--zero-bytes", type=int, default=None, help="Explicit zero-byte count in tx calldata")
+    parser.add_argument(
+        "--concurrent-ops", type=_ascii_int, default=10, help="Concurrent pending ops for AA31/EREP-010"
+    )
+    parser.add_argument("--safety-headroom-bps", type=_ascii_int, default=2_000, help="Burst deposit headroom in bps")
+    parser.add_argument("--unused-call-gas", type=_ascii_int, default=0, help="Unused callGasLimit padding")
+    parser.add_argument(
+        "--unused-post-op-gas", type=_ascii_int, default=0, help="Unused paymasterPostOpGasLimit padding"
+    )
+    parser.add_argument("--zero-bytes", type=_ascii_int, default=None, help="Explicit zero-byte count in tx calldata")
     parser.add_argument("--staked-paymaster", action="store_true", help="Mark paymaster as staked (ERC-20)")
     parser.add_argument("--enterprise-tier", action="store_true", help="Enable provider Enterprise tier")
     parser.add_argument("--no-native-relay", action="store_true", help="Disable native EIP-1559 relay preference")
