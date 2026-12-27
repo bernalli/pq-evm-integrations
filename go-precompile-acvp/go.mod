@@ -1,3 +1,3 @@
-module github.com/glaux-eth/kit-d-bor-slh-acvp
+module github.com/bernalli/pq-evm-integrations/go-precompile-acvp
 
 go 1.22
