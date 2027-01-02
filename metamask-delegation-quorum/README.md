@@ -32,7 +32,7 @@ Build settings (`foundry.toml`): `solc 0.8.28`, `evm_version = "prague"`, `via_i
 - **Strict single default-mode execution (`ModeCode == bytes32(0)`):** `beforeHook` requires `ModeCode.unwrap(_mode) == bytes32(0)` (`CALLTYPE_SINGLE | EXECTYPE_DEFAULT` with zero selector/payload), rejecting both non-single call types and `EXECTYPE_TRY` (`0x0001...`) so a downstream target revert inside `DelegationManager` cannot be swallowed and silently burn `usedDigests[actionDigest]`.
 - **Anti-replay nullifiers & single-use semantics:** `usedDigests[actionDigest]` prevents replaying a consumed quorum proof. Because `beforeHook` restricts `msg.sender == DELEGATION_MANAGER` and rejects `EXECTYPE_TRY`, third parties cannot front-run or grief nullifiers, and any downstream execution revert rolls back the nullifier write atomically. Note that `actionHash` intentionally omits a per-approval salt/nonce or expiry window, so a given `delegationHash` authorizes each exact `(target, value, callData)` tuple at most once (repeating an identical call requires a fresh delegation hash).
 - **Pinned ERC-8569 verifier:** the constructor verifies ERC-165 support for `0xcf61b5e4`, rejects EOAs and EIP-7702 (`0xef01`) delegation designators, pins `QUORUM_VERIFIER_CODEHASH`, and rejects delegatecalls into the enforcer (`address(this) != SELF`).
-- **Direct SLH-DSA ERC-8569 domain (`glaux.quorum.direct.action.v1`, `k <= 4`):** tests verify a real 2-of-3 FIPS 205 `SLH-DSA-SHA2-128s` quorum proof through the vendored `DirectSlhQuorumErc8569Verifier` + frozen `GlauxSlhVerifier` (`2,058 B`). Any ERC-8569 `IQuorumVerifier` (`0xcf61b5e4`) implementing the same `glaux.quorum.direct.action.v1` action-digest domain plugs directly into this enforcer; recursive STARK ERC-8569 verifiers for larger thresholds plug into the same `IQuorumVerifier` (`0xcf61b5e4`) interface when paired with an enforcer variant whose `ACTION_TAG` / typed `Action` preimage matches the verifier's domain.
+- **Direct SLH-DSA ERC-8569 domain (`glaux.quorum.direct.action.v1`, `k <= 4`):** tests verify a real 2-of-3 FIPS 205 `SLH-DSA-SHA2-128s` quorum proof through the vendored `DirectSlhQuorumErc8569Verifier` + frozen `GlauxSlhVerifier` (`2,058 B`, `glaux-eth/slh-dsa-verifier` `v0.2.0`). Any ERC-8569 `IQuorumVerifier` (`0xcf61b5e4`) implementing the same `glaux.quorum.direct.action.v1` action-digest domain plugs directly into this enforcer; recursive STARK ERC-8569 verifiers from `glaux-eth/pq-stark-prover` `v2.0.0` (5 active PQ schemes) for larger thresholds plug into the same `IQuorumVerifier` (`0xcf61b5e4`) interface when paired with an enforcer variant whose `ACTION_TAG` / typed `Action` preimage matches the verifier's domain.
 
 ## Measured Results (`Prague`, Foundry 1.7.1)
 
@@ -57,15 +57,10 @@ Build settings (`foundry.toml`): `solc 0.8.28`, `evm_version = "prague"`, `via_i
 8. `test_negative_execTypeTryRejected` — `CALLTYPE_SINGLE | EXECTYPE_TRY` (`0x0001...`) and non-zero `ModeCode` payload bytes revert with `UnsupportedExecutionMode` without burning `usedDigests[actionDigest]`; canonical `MODE_SINGLE` succeeds afterward.
 9. `test_negative_guardsAndConstructor` — checks `UnsupportedExecutionMode`, `InvalidExecutionCalldata`, `InvalidTerms`, `DelegatedCallNotAllowed`, `VerifierCodehashMismatch`, and constructor validation (zero manager, zero/EOA/EIP-7702/non-ERC-8569 verifier).
 
----
+## Related Upstream References
 
-## Draft Warm DM (MetaMask Delegation Framework)
-
-> Built a standalone `ICaveatEnforcer` prototype (`SlhQuorumCaveatEnforcer`, `3,262 B` runtime, `9/9` Foundry tests) implementing all four `MetaMask/delegation-framework` hooks with ERC-7579 `ModeCode` enforcement.
-> In `beforeHook`, it verifies an ERC-8569 `IQuorumVerifier` (`0xcf61b5e4`) proof over `(chainid, enforcer, delegationHash, target, value, callData)` and tracks single-use anti-replay nullifiers (`usedDigests`).
-> Tested end-to-end on Prague with a real 2-of-3 NIST FIPS 205 `SLH-DSA-SHA2-128s` proof (`16,258 B`, `1,730,721` exec / `2,017,029` isolated full tx gas) via a `2,058 B` pure-Solidity verifier.
-> Restricting `beforeHook` to canonical `MODE_SINGLE` (`EXECTYPE_DEFAULT`) prevents `EXECTYPE_TRY` reverts from silently burning nullifiers while pinning the verifier codehash against EIP-7702 swaps.
-> Sharing in case post-quantum caveat enforcers or ERC-8569 quorum hooks are on the Delegation Framework radar—happy to send the repo/repro if useful.
+- **Direct FIPS 205 verifier:** [`glaux-eth/slh-dsa-verifier`](https://github.com/glaux-eth/slh-dsa-verifier) `v0.2.0` (`GlauxSlhVerifier` `2,058 B` runtime).
+- **Recursive STARK ERC-8569 adapters:** [`glaux-eth/pq-stark-prover`](https://github.com/glaux-eth/pq-stark-prover) `v2.0.0` (`IQuorumVerifier` `0xcf61b5e4`, 5 active schemes; `Fp4Compact128 V2` adapter `15,895,440` `C64` / `16,043,730` `C128` gas on Prague == Osaka).
 
 ## License
 

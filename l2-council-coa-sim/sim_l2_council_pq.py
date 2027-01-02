@@ -23,7 +23,7 @@ from typing import Any
 # Protocol & Execution Constants (Reconciled Benchmarks)
 # ---------------------------------------------------------------------------
 
-MAX_COUNCIL_SEATS = 128  # Max quorum/roster capacity of C128 and v0.9.0 Single-L2 circuits
+MAX_COUNCIL_SEATS = 128  # Max quorum/roster capacity of C128 and v2.0.0 Single-L2 circuits
 MAX_PROFILE_ID_LEN = 128
 
 EIP_7825_TX_GAS_CAP = 16_777_216  # 2^24 per-transaction gas cap (Fusaka, Final)
@@ -77,24 +77,37 @@ LEANSPHINCS_CALLDATA_STD_GAS_PER_BYTE = 16
 
 # Fp4Compact128V2 + Fp4Compact128V2Erc8569Adapter (SLH-DSA-SHA2-128s only)
 # Provable finite Johnson m=4, B=2048, g=28, q=19, K320 Merkle / K384 grind
-# (129.16 classical Johnson bits; K320 caps quantum BHT at 106.7 bits)
-COMPACT128_ADAPTER_COPY_OVERHEAD = 60_000
+# (129.16 classical Johnson bits; K320 caps quantum BHT at 106.7 bits).
+# - Live Sepolia receipts (v1.0.0 deployed direct, t=1 fixtures):
+#     C64 16,232,380 gas (121,113 B) · C128 16,381,483 gas (120,729 B)
+# - Local Prague == Osaka --isolate with v2.0.0 QuorumFp4WindowEval (22,464 B):
+#     Direct:   C64 15,837,613 · C128 15,986,137 (PASS < 16,777,216)
+#     Adapter:  C64 15,895,440 · C128 16,043,730 (PASS < 16,777,216)
+#     ERC-1271: C64 15,951,939 · C128 16,100,107 (PASS < 16,777,216)
+#     Safe 1.5: C64 16,507,888 · C128 16,654,254 used (FAILS EIP-150 4-hop gasLimit > 16,777,216)
 COMPACT128_VARIANTS: dict[str, dict[str, int]] = {
     "C64": {
         "max_seats": 64,
         "rlp_bytes": 121_113,
-        "raw_gas_used": 16_230_000,
-        "raw_estimated_gas": 16_360_000,
+        "sepolia_live_gas_used": 16_232_380,
+        "local_direct_gas_used": 15_837_613,
+        "adapter_gas_used": 15_895_440,
+        "erc1271_gas_used": 15_951_939,
+        "safe_v15_gas_used": 16_507_888,
     },
     "C128": {
         "max_seats": 128,
         "rlp_bytes": 120_729,
-        "raw_gas_used": 16_380_000,
-        "raw_estimated_gas": 16_510_000,
+        "sepolia_live_gas_used": 16_381_483,
+        "local_direct_gas_used": 15_986_137,
+        "adapter_gas_used": 16_043_730,
+        "erc1271_gas_used": 16_100_107,
+        "safe_v15_gas_used": 16_654_254,
     },
 }
 
-# v0.9.0 128-bit Fp4 Single-L2 (SLH-DSA-SHA2-128s / Falcon-512 / leanXMSS only)
+# v2.0.0 128-bit Fp4 Single-L2 (SLH-DSA-SHA2-128s / Falcon-512 / leanXMSS only;
+# benchmark baseline carried from v0.8.0/v0.9.0 into pq-stark-prover v2.0.0)
 # Provable finite Johnson m=4, B=1024, g=28, q=21, K320 (129.20 b) /
 # leanXMSS B=512, g=22, q=25, K320 (129.82 b)
 V090_FP4_SINGLE_L2_WIRE_BYTES = 171_800  # 171.5-172.1 KB (> 128 KiB)
@@ -130,29 +143,46 @@ ACTIVE_COUNCIL_PROFILES = frozenset(
         "direct_leansphincs_160",
         "fp4_compact128_v2_adapter",
         "v090_fp4_single_l2",
+        "v200_fp4_single_l2",
+        "v2_0_0_fp4_single_l2",
         "direct_ml_dsa_65",
         "direct_mldsa65",
         "direct_mldsa_65",
-        "direct_calendar_shrincs",
         "direct_falcon_512",
         "direct_falcon512",
         "direct_leanxmss",
         "v090_fp4_slh_dsa_128s",
         "v0_9_0_fp4_slh_dsa_128s",
+        "v200_fp4_slh_dsa_128s",
+        "v2_0_0_fp4_slh_dsa_128s",
         "fp4_128bit_slh_dsa_128s",
         "v090_fp4_falcon_512",
         "v0_9_0_fp4_falcon_512",
         "v090_fp4_falcon512",
+        "v200_fp4_falcon_512",
+        "v2_0_0_fp4_falcon_512",
+        "v200_fp4_falcon512",
         "fp4_128bit_falcon_512",
         "v090_fp4_leanxmss",
         "v0_9_0_fp4_leanxmss",
+        "v200_fp4_leanxmss",
+        "v2_0_0_fp4_leanxmss",
         "fp4_128bit_leanxmss",
         "fp4_compact128_v2_c64",
+        "fp4_compact128_v2_c128",
     }
 )
 
+ACTIVE_COUNCIL_SCHEMES = (
+    "SLH-DSA-SHA2-128s",
+    "leanSPHINCS-160",
+    "Falcon-512",
+    "ML-DSA-65",
+    "leanXMSS",
+)
 FP4_128BIT_ALLOWED_SCHEMES = ("SLH-DSA-SHA2-128s", "Falcon-512", "leanXMSS")
-DIRECT_ONLY_COUNCIL_SCHEMES = ("leanSPHINCS-160", "ML-DSA-65", "Calendar-SHRINCS")
+DIRECT_ONLY_COUNCIL_SCHEMES = ("leanSPHINCS-160", "ML-DSA-65")
+RETIRED_SCHEMES = ("Calendar-SHRINCS",)  # Retired in pq-stark-prover v2.0.0 (scheme ID 0x05 reserved)
 EXACT_SCHOENHEIM_COVERINGS = frozenset({(12, 3, 2), (10, 3, 2), (13, 3, 2), (11, 3, 2)})
 
 
@@ -160,6 +190,12 @@ class RetiredSecurityTierError(ValueError):
     """Raised when a retired 101-bit Fp3 STARK profile is requested on council rails."""
 
     code = "RETIRED_SECURITY_TIER"
+
+
+class RetiredSchemeError(ValueError):
+    """Raised when a retired signature scheme (Calendar-SHRINCS, 0x05 reserved) is requested."""
+
+    code = "RETIRED_SCHEME"
 
 
 class UnknownSecurityProfileError(ValueError):
@@ -322,6 +358,18 @@ def ceil_div(num: int, den: int) -> int:
     return (num + den - 1) // den
 
 
+def eip150_outer_gas_limit(gas_used: int, hops: int) -> int:
+    """Compute required outer gasLimit across `hops` nested calls under EIP-150 (63/64)."""
+    limit = gas_used
+    for _ in range(hops):
+        limit += ceil_div(limit, EIP_150_DIVISOR)
+    return limit
+
+
+def fmt_commas(n: int) -> str:
+    return f"{n:,}"
+
+
 def round_ratio_6(num: int, den: int) -> float:
     """Deterministic integer-arithmetic round-half-to-even to 6 decimal places."""
     scaled = num * 1_000_000
@@ -398,6 +446,8 @@ def validate_security_tier(rail_or_profile_id: str) -> dict[str, Any]:
         or "fp4" in compact
         or "v090" in compact
         or "v0_9_0" in compact
+        or "v200" in compact
+        or "v2_0_0" in compact
         or "single_l2" in compact
         or "compact128" in compact
         or "batch" in compact
@@ -407,10 +457,17 @@ def validate_security_tier(rail_or_profile_id: str) -> dict[str, Any]:
     if has_retired_fp3_token or (has_direct_only_scheme and has_stark_agg_token):
         raise RetiredSecurityTierError(
             "RETIRED_SECURITY_TIER: 101-bit Fp3 STARK profiles (including historical v0.3.x "
-            "and v0.9.0 STARK profiles for leanSPHINCS-160 / ML-DSA-65 / Calendar-SHRINCS) "
+            "and STARK profiles for leanSPHINCS-160 / ML-DSA-65 / retired Calendar-SHRINCS) "
             "are retired on L2 Security Council rails (fail 128-bit finite-Johnson soundness "
-            "and EIP-7976 economics). Use Direct mode or 128-bit Fp4 "
+            "and EIP-7976 economics). Use Direct mode or v2.0.0 128-bit Fp4 "
             "(SLH-DSA-SHA2-128s / Falcon-512 / leanXMSS only)."
+        )
+
+    if "shrincs" in compact:
+        raise RetiredSchemeError(
+            "RETIRED_SCHEME: Calendar-SHRINCS is retired in pq-stark-prover v2.0.0 "
+            "(scheme ID 0x05 reserved). Active council schemes (5): "
+            "SLH-DSA-SHA2-128s, leanSPHINCS-160, Falcon-512, ML-DSA-65, leanXMSS."
         )
 
     if compact not in ACTIVE_COUNCIL_PROFILES:
@@ -576,11 +633,16 @@ def _evaluate_compact128_variant(
 ) -> dict[str, Any]:
     spec = COMPACT128_VARIANTS[variant_name]
     rlp_bytes = spec["rlp_bytes"]
-    raw_gas_used = spec["raw_gas_used"]
-    raw_estimated_gas = spec["raw_estimated_gas"]
-    adapter_gas_used = raw_gas_used + COMPACT128_ADAPTER_COPY_OVERHEAD
+    sepolia_live_gas_used = spec["sepolia_live_gas_used"]
+    local_direct_gas_used = spec["local_direct_gas_used"]
+    adapter_gas_used = spec["adapter_gas_used"]
+    erc1271_gas_used = spec["erc1271_gas_used"]
+    safe_v15_gas_used = spec["safe_v15_gas_used"]
+
     eip150_holdback = ceil_div(adapter_gas_used, EIP_150_DIVISOR)
-    outer_gas_limit = raw_estimated_gas + COMPACT128_ADAPTER_COPY_OVERHEAD + eip150_holdback
+    outer_gas_limit = adapter_gas_used + eip150_holdback
+    erc1271_outer_gas_limit = eip150_outer_gas_limit(erc1271_gas_used, 2)
+    safe_v15_outer_gas_limit = eip150_outer_gas_limit(safe_v15_gas_used, 4)
 
     floor_per_byte = EIP_7976_FLOOR_GAS_PER_BYTE if eip7976 else EIP_7623_FLOOR_GAS_PER_BYTE
     calldata_floor_gas = TX_BASE_GAS + rlp_bytes * floor_per_byte
@@ -588,33 +650,46 @@ def _evaluate_compact128_variant(
     gas_regime = "FLOOR_BOUND" if calldata_floor_gas > adapter_gas_used else "EXEC_BOUND"
 
     eip7825_pass = outer_gas_limit <= EIP_7825_TX_GAS_CAP
+    erc1271_eip7825_pass = erc1271_outer_gas_limit <= EIP_7825_TX_GAS_CAP
+    safe_v15_eip7825_pass = safe_v15_outer_gas_limit <= EIP_7825_TX_GAS_CAP
     seq_fit = evaluate_sequencer_caps(rlp_bytes)
     active_size_pass = seq_fit[network]["fits"]
 
     if not eip7825_pass:
         verdict = "REJECTED_EIP7825_PUBLIC_MEMPOOL"
         fallback = (
-            "Use C64 adapter (for N <= 64) or 2-tx DCFS split; "
-            "never route C128 adapter through EIP-7825 public mempool."
+            "Adapter outer gasLimit exceeds EIP-7825; use 2-tx DCFS or v2.0.0 Single-L2."
         )
     elif not active_size_pass:
         chunks = seq_fit[network]["dcfs_chunks_required"]
         verdict = "SIZE_FAIL_USE_2TX_DCFS" if chunks == 2 else "SIZE_FAIL_USE_MULTI_TX_DCFS"
         fallback = f"Split proof via {chunks}-tx DCFS for {NETWORK_PROFILES[network]['label']}."
     else:
-        verdict = "TIGHT_PENDING_LIVE_ESTIMATE_GAS"
+        verdict = "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY"
         fallback = (
-            "Fits EIP-7825 tightly (~16.68M outer gasLimit, pending live Sepolia "
-            "estimateGas & distinct-key receipt); 2-tx DCFS removes EIP-150 headroom risk."
+            f"v2.0.0 QuorumFp4WindowEval {variant_name} adapter ({fmt_commas(adapter_gas_used)} used / "
+            f"{fmt_commas(outer_gas_limit)} outer) and standalone ERC-1271 ({fmt_commas(erc1271_gas_used)}) "
+            "PASS EIP-7825 <16.78M locally (Prague=Osaka; pending v2.0.0 Sepolia redeploy & "
+            f"distinct-key receipt; v1.0.0 live Sepolia t=1 direct: {fmt_commas(sepolia_live_gas_used)}). "
+            f"Safe 1.5.0 execTransaction ({fmt_commas(safe_v15_gas_used)} used) FAILS EIP-150 4-hop cap."
         )
 
     return {
         "variant": variant_name,
         "max_seats": spec["max_seats"],
         "rlp_bytes": rlp_bytes,
-        "raw_gas_used": raw_gas_used,
-        "raw_estimated_gas": raw_estimated_gas,
+        "sepolia_live_gas_used": sepolia_live_gas_used,
+        "local_direct_gas_used": local_direct_gas_used,
         "adapter_gas_used": adapter_gas_used,
+        "erc1271_gas_used": erc1271_gas_used,
+        "erc1271_outer_gas_limit": erc1271_outer_gas_limit,
+        "erc1271_eip7825_pass": erc1271_eip7825_pass,
+        "safe_v15_gas_used": safe_v15_gas_used,
+        "safe_v15_outer_gas_limit": safe_v15_outer_gas_limit,
+        "safe_v15_eip7825_pass": safe_v15_eip7825_pass,
+        "safe_v15_verdict": (
+            "PASS_SAFE_V15" if safe_v15_eip7825_pass else "REJECTED_SAFE_V15_EIP150_4HOP"
+        ),
         "eip150_holdback_gas": eip150_holdback,
         "outer_gas_limit": outer_gas_limit,
         "calldata_floor_gas": calldata_floor_gas,
@@ -691,7 +766,7 @@ def evaluate_rail(
             "verdict": verdict,
             "notes": (
                 "Prover-free stateless fallback (2,058 B runtime, 0 storage); "
-                f"beats v0.9.0 Fp4 Single-L2 for t < {dynamic_crossover_t} under {regime_label}."
+                f"beats v2.0.0 Fp4 Single-L2 for t < {dynamic_crossover_t} under {regime_label}."
             ),
         }
 
@@ -744,7 +819,7 @@ def evaluate_rail(
             "notes": (
                 "Floor-bound under EIP-7976 (>=4.11M at t=9); max t <= 18 under "
                 "128 KiB Geth pool, t <= 13 on Arbitrum 95 KB, t <= 8 on Linea 60 KB. "
-                "Direct-mode only (v0.9.0 Fp3 STARK retired)."
+                "Direct-mode only (historical Fp3 STARK retired in v2.0.0)."
             ),
         }
 
@@ -775,9 +850,11 @@ def evaluate_rail(
             "fallback": selected["fallback"],
             "variants": {"C64": c64, "C128": c128},
             "notes": (
-                "C64 ~16.68M outer gasLimit is tight pending live estimateGas & "
-                "distinct-key receipt; C128 ~16.83M > 16.78M is REJECTED on public "
-                "mempool; 121 KB fails Arbitrum 95 KB & Linea 60 KB (use 2-tx DCFS)."
+                "v2.0.0 QuorumFp4WindowEval (Prague=Osaka): C64 (15,895,440) and C128 (16,043,730) "
+                "ERC-8569 adapters plus standalone ERC-1271 (15,951,939 / 16,100,107) PASS <16.78M "
+                "(live v1.0.0 Sepolia t=1 direct: 16,232,380 / 16,381,483; pending v2.0.0 Sepolia "
+                "redeploy & distinct-key receipt). Safe 1.5.0 execTransaction (16,507,888 / "
+                "16,654,254 used) FAILS EIP-150 4-hop cap; 121 KB fails Arbitrum 95 KB & Linea 60 KB."
             ),
         }
 
@@ -816,7 +893,7 @@ def evaluate_rail(
         )
         return {
             "rail_id": rail_id,
-            "name": "v0.9.0 128-bit Fp4 Single-L2 (SLH-DSA / Falcon-512 / leanXMSS)",
+            "name": "v2.0.0 128-bit Fp4 Single-L2 (SLH-DSA / Falcon-512 / leanXMSS)",
             "scheme_scope": list(FP4_128BIT_ALLOWED_SCHEMES),
             "security_tier": "128-bit-Fp4-Johnson-m4 (B=1024,g=28,q=21,K320; 129.20b / 106.7b BHT)",
             "calldata_or_rlp_bytes": wire_bytes,
@@ -837,10 +914,10 @@ def evaluate_rail(
             "verdict": verdict,
             "fallback": fallback,
             "notes": (
-                f"{regime_gas_note}; "
+                f"{regime_gas_note} (v0.8.0/v0.9.0 benchmark carried in v2.0.0); "
                 f"beats Direct SLH-DSA from t >= {crossover_t}. Excludes leanSPHINCS-160 / "
-                "ML-DSA-65 / Calendar-SHRINCS (retired 101-bit Fp3). "
-                "leanXMSS requires NIST SP 800-208 state isolation."
+                "ML-DSA-65 (direct-only; Fp3 retired) and Calendar-SHRINCS (retired in v2.0.0, "
+                "ID 0x05 reserved). leanXMSS requires NIST SP 800-208 state isolation."
             ),
         }
 
@@ -898,13 +975,16 @@ def recommend_rail(rails: dict[str, dict[str, Any]], threshold: int, network: st
             ),
         }
     if c128_adapter["public_mempool_1tx_fit"]:
+        selected_variant = c128_adapter["selected_variant"]
         return {
             "recommended_rail": "fp4_compact128_v2_adapter",
             "stateless_fips_fallback": "v090_fp4_single_l2",
             "rationale": (
-                "C64 adapter fits <128 KiB public mempool tightly (~16.68M outer gasLimit, "
-                "pending live estimateGas); prefer 2-tx DCFS or L1 private builder + EIP-7934 "
-                "when headroom is required."
+                f"v2.0.0 {selected_variant} ERC-8569 adapter ({fmt_commas(c128_adapter['exec_gas_used'])} "
+                f"used / {fmt_commas(c128_adapter['outer_gas_limit'])} outer) fits <128 KiB public "
+                "mempool and <16.78M EIP-7825 locally (pending v2.0.0 Sepolia redeploy & distinct-key "
+                "receipt); Safe 1.5.0 execTransaction fails EIP-150 4-hop cap, so use v2.0.0 Single-L2 "
+                "(L1 private builder + EIP-7934) or 2-tx DCFS for Safe 1.5.0."
             ),
         }
     if single_l2["eip7825_pass"] and NETWORK_PROFILES[network]["supports_private_builder_eip7934"]:
@@ -922,7 +1002,7 @@ def recommend_rail(rails: dict[str, dict[str, Any]], threshold: int, network: st
             "recommended_rail": "v090_fp4_single_l2",
             "stateless_fips_fallback": fips_fallback,
             "rationale": (
-                f"For t={threshold}, v0.9.0 128-bit Fp4 Single-L2 ({single_l2_gas_note}) "
+                f"For t={threshold}, v2.0.0 128-bit Fp4 Single-L2 ({single_l2_gas_note}) "
                 "clears EIP-7825 via L1 private builder + EIP-7934; use 2-tx DCFS for public pool."
             ),
         }
@@ -997,8 +1077,10 @@ def evaluate_council(
         "retired_tier_guard": {
             "status": "RETIRED_SECURITY_TIER",
             "blocked_profiles": sorted(RETIRED_FP3_PROFILES),
+            "active_council_schemes": list(ACTIVE_COUNCIL_SCHEMES),
             "fp4_128bit_allowed_schemes": list(FP4_128BIT_ALLOWED_SCHEMES),
             "direct_only_council_schemes": list(DIRECT_ONLY_COUNCIL_SCHEMES),
+            "retired_schemes": list(RETIRED_SCHEMES),
         },
         "recommendation": rec,
     }
@@ -1053,10 +1135,11 @@ def format_markdown(results: list[dict[str, Any]]) -> str:
         "# L2 Security Council Post-Quantum Shadow Simulation Report",
         "",
         (
-            "> Unaudited shadow-mode simulation. Retired `101-bit Fp3` STARKs are hard-rejected "
-            "(`RETIRED_SECURITY_TIER`). `128-bit Fp4` covers `SLH-DSA-SHA2-128s`, `Falcon-512`, "
-            "and `leanXMSS` only (`leanSPHINCS-160`, `ML-DSA-65`, `Calendar-SHRINCS` are "
-            "direct-mode only)."
+            "> Unaudited shadow-mode simulation (`pq-stark-prover v2.0.0`, 5 active schemes). "
+            "Retired `101-bit Fp3` STARKs (`RETIRED_SECURITY_TIER`) and `Calendar-SHRINCS` "
+            "(`RETIRED_SCHEME`, ID `0x05` reserved) are hard-rejected. `128-bit Fp4` covers "
+            "`SLH-DSA-SHA2-128s`, `Falcon-512`, and `leanXMSS` only (`leanSPHINCS-160` and "
+            "`ML-DSA-65` are direct-mode only)."
         ),
         "",
     ]
@@ -1101,9 +1184,13 @@ def format_markdown(results: list[dict[str, Any]]) -> str:
         c128 = r["rails"]["fp4_compact128_v2_adapter"]["variants"]["C128"]
         lines.append("")
         lines.append(
-            f"- **Compact128 Adapter Split:** `C64` outer `gasLimit = {c64['outer_gas_limit']:,}` "
-            f"(`{c64['verdict']}`) vs `C128` outer `gasLimit = {c128['outer_gas_limit']:,}` "
-            f"(`{c128['verdict']}` > `{EIP_7825_TX_GAS_CAP:,}`)"
+            f"- **Compact128 V2 (`v2.0.0` `QuorumFp4WindowEval`):** `C64` adapter `{c64['adapter_gas_used']:,}` "
+            f"(outer `{c64['outer_gas_limit']:,}`, ERC-1271 `{c64['erc1271_gas_used']:,}`, "
+            f"live Sepolia `t=1` `{c64['sepolia_live_gas_used']:,}`, `{c64['verdict']}`) · "
+            f"`C128` adapter `{c128['adapter_gas_used']:,}` (outer `{c128['outer_gas_limit']:,}`, "
+            f"ERC-1271 `{c128['erc1271_gas_used']:,}`, live Sepolia `t=1` `{c128['sepolia_live_gas_used']:,}`, "
+            f"`{c128['verdict']}`) · Safe `1.5.0` `execTransaction` `{c64['safe_v15_gas_used']:,}` / "
+            f"`{c128['safe_v15_gas_used']:,}` used (`REJECTED_SAFE_V15_EIP150_4HOP` > `{EIP_7825_TX_GAS_CAP:,}`)"
         )
         lines.append(
             f"- **Recommendation:** `{r['recommendation']['recommended_rail']}` — "
@@ -1178,7 +1265,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         try:
             res = validate_security_tier(args.check_profile)
-        except (RetiredSecurityTierError, UnknownSecurityProfileError) as exc:
+        except (RetiredSecurityTierError, RetiredSchemeError, UnknownSecurityProfileError) as exc:
             payload = {
                 "profile_id": args.check_profile,
                 "allowed": False,
