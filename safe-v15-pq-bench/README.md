@@ -2,7 +2,7 @@
 
 > **Status.** Unaudited local benchmark and integration kit for testnets and evaluation only. Do not use with real funds.
 
-Standalone offline Foundry benchmark evaluating a FIPS 205 `SLH-DSA-SHA2-128s` contract owner (`SafeErc7913SlhOwner` + `Erc7913SlhVerifier` + frozen `GlauxSlhVerifier`, `2,058 B`) on canonical Safe `v1.5.0`, alongside a side-by-side comparison against the `leanSPHINCS` Safe PRs (`safe-fndn/safe-modules#569`, `#570`, `safe-fndn/safe-smart-account#1195`, and `glaux-eth/leansphincs-verifier` `v0.1.0`).
+Standalone offline Foundry benchmark evaluating a FIPS 205 `SLH-DSA-SHA2-128s` contract owner (`SafeErc7913SlhOwner` + `Erc7913SlhVerifier` + frozen `GlauxSlhVerifier`, `2,058 B` from `glaux-eth/slh-dsa-verifier` `v0.2.0`, byte-for-byte identical to `v0.1.0`) on canonical Safe `v1.5.0`, alongside a side-by-side comparison against the `leanSPHINCS` Safe PRs (`safe-fndn/safe-modules#569`, `#570`, `safe-fndn/safe-smart-account#1195`, and `glaux-eth/leansphincs-verifier` `v0.1.0`).
 
 ## One-Command Proof
 
@@ -25,7 +25,7 @@ Build settings (`foundry.toml`): `solc 0.8.28`, `evm_version = "prague"`, `via_i
 | `safe-fndn/safe-modules#569/#570` | `leanSPHINCS` (legacy) | 36 B | 5,646 B | n/a | `290k` / `390k` 4337 `verificationGasLimit` (Cancun / Amsterdam, 1-of-1 deployed); `170k` / `290k` `preVerificationGas` |
 | `safe-fndn/safe-smart-account#1195` | `leanSPHINCS-160` | 40 B | 6,772 B | 85 B EIP-1167 signer proxy | `76,293` factory deploy gas (`94 B` initcode) |
 | `glaux-eth/leansphincs-verifier` `v0.1.0` | `leanSPHINCS-160` | 40 B | 6,772 B | 5,692 B | `93,140` standalone `verify` exec gas |
-| `glaux-eth/slh-dsa-verifier` (this kit) | NIST FIPS 205 `SLH-DSA-SHA2-128s` | 32 B | 7,856 B | 2,058 B | `816,407` owner ERC-1271 · `851,022` (`870,022` isolated) Safe ERC-1271 · `936,958` exec / `1,105,830` full tx Safe `1.5.0` `execTransaction` |
+| `glaux-eth/slh-dsa-verifier` `v0.2.0` (this kit) | NIST FIPS 205 `SLH-DSA-SHA2-128s` | 32 B | 7,856 B | 2,058 B | `816,407` owner ERC-1271 · `851,022` (`870,022` isolated) Safe ERC-1271 · `936,958` exec / `1,105,830` full tx Safe `1.5.0` `execTransaction` |
 
 Additional measured figures from this kit:
 - `GlauxSlhVerifier` runtime: `2,058 B` (pinned Keccak-256 `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039`)
@@ -44,20 +44,11 @@ Additional measured figures from this kit:
 6. `test_negative_acvpTamperedVector` — 1-bit flips in ACVP case 162 signature, message, public key, and derived signature all fail verification.
 7. `test_negative_guardsAndConstructor` — delegatecall returns `0xffffffff`, mutated verifier codehash returns `0xffffffff`, and constructor reverts on zero address, EOA, EIP-7702 `0xef0100` delegation, or zero public key.
 
----
+## Related Upstream References
 
-## Draft Feedback Comment for `safe-fndn/safe-modules#569`
-
-> Posting two concrete data points from testing post-quantum contract owners on Safe `v1.5.0` ahead of the feedback window:
->
-> 1. **Parameter set drift between `#569/#570` and `safe-smart-account#1195`:** `modules/4337/test/utils/leanSphincs.ts` in `#569/#570` still uses the older `leanSPHINCS` sizing (`36 B` public key, `36 B` message, `5,646 B` signature), while `safe-smart-account#1195` moved to the `40 B` public key / `40 B` message (`hash || bytes8(0)`) / `6,772 B` signature layout. Updating the 4337 gas suite to the `6,772 B` signature size will move Amsterdam EIP-7976 calldata floor numbers noticeably upward (`+1,126 B` per signer). For reference, an independent pure-Solidity/Yul `leanSPHINCS-160` (`40 B` pk / `6,772 B` sig) verifier (`glaux-eth/leansphincs-verifier` `v0.1.0`) compiles to `5,692 B` runtime and verifies in `93,140` execution gas on Prague and Osaka.
->
-> 2. **NIST FIPS 205 (`SLH-DSA-SHA2-128s`) benchmark data point on Safe `1.5.0`:** Using a stateless `2,058 B` pure-Solidity SHA-256 precompile verifier paired with a `3,040 B` ERC-1271/ERC-7913 Safe contract owner (`32 B` public key, `7,856 B` pure-mode empty-context signature):
->    - Owner `isValidSignature(bytes32,bytes)`: `816,407` execution gas
->    - Safe `1.5.0` `isValidSignature(bytes32,bytes)` via `CompatibilityFallbackHandler`: `851,022` execution gas (`870,022` isolated)
->    - Safe `1.5.0` 1-of-1 `execTransaction`: `936,958` execution gas / `1,105,830` full isolated transaction gas (including calldata)
->
-> Both verifiers are stateless and sit behind the same contract-owner ERC-1271 boundary, so keeping the 4337/Safe signer tests verifier-agnostic allows comparing `leanSPHINCS-160` and FIPS 205 `SLH-DSA-SHA2-128s` without changing Safe's signing flow.
+- **Direct FIPS 205 verifier:** [`glaux-eth/slh-dsa-verifier`](https://github.com/glaux-eth/slh-dsa-verifier) `v0.2.0` (`GlauxSlhVerifier` `2,058 B` runtime, identical pinned codehash `0xe12f569992d5fe0c2c122e12f661ee1af45c14df882f3c4f37258f42b4207039`).
+- **Recursive STARK quorum boundary (`glaux-eth/pq-stark-prover` `v2.0.0`, `fp4-erc8569`):** with `QuorumFp4WindowEval` (`22,464 B`, Prague == Osaka), `Fp4Compact128 V2` ERC-8569 adapters (`15,895,440` `C64` / `16,043,730` `C128`) and standalone ERC-1271 checks (`15,951,939` / `16,100,107`) fit within the Osaka EIP-7825 `16,777,216` gas cap. However, Safe `1.5.0` `execTransaction` (`16,507,888` `C64` / `16,654,254` `C128` gas used, cold `--isolate`) still exceeds `16,777,216` gas *limit* under EIP-150 4-hop (`63/64`) forwarding — making direct FIPS 205 verification (this kit) or Single-Statement L2 (`9.38M–9.42M` Safe `1.5.0` gas) the viable Safe `1.5.0` paths under EIP-7825.
+- **Safe `leanSPHINCS` benchmarks:** `safe-fndn/safe-modules#569`, `safe-fndn/safe-modules#570`, and `safe-fndn/safe-smart-account#1195`.
 
 ## Licenses
 

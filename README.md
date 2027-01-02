@@ -11,7 +11,7 @@ Thirteen self-contained post-quantum EVM adapters, NIST FIPS 205 ACVP test harne
 | [`safe-v15-pq-bench/`](safe-v15-pq-bench/) | Safe v1.5.0 SLH-DSA vs leanSPHINCS gas benchmark (Foundry, 7/7 tests) |
 | [`hyperliquid-slh-acvp/`](hyperliquid-slh-acvp/) | Hyperliquid SLH-DSA NIST ACVP & canonical MessagePack guard harness (Python + OpenSSL 3.5+, 17 ACVP + 7 tests) |
 | [`coinbase-x402-spend-gate/`](coinbase-x402-spend-gate/) | Zero-dependency x402 / AgentKit pre-payment budget & replay gate (Node, 24/24 tests) |
-| [`go-precompile-acvp/`](go-precompile-acvp/) | Go NIST FIPS 205 ACVP test harness for EVM SLH-DSA precompiles (Go, 5/5 suites / 38 subtests) |
+| [`go-precompile-acvp/`](go-precompile-acvp/) | Go NIST FIPS 205 ACVP & OKX X Layer 32 B test harness for EVM SLH-DSA precompiles (Go, 9/9 suites / 58 subtests) |
 | [`metamask-delegation-quorum/`](metamask-delegation-quorum/) | ERC-8569 SLH-DSA 2-of-3 caveat enforcer for MetaMask delegation-framework (Foundry, 9/9 tests; MIT + Apache-2.0 NOTICE) |
 | [`cow-intent-pq-session/`](cow-intent-pq-session/) | ERC-1271 post-quantum session adapter for CoW Swap / UniswapX intents (Solidity + Python, 22/22 tests) |
 | [`mcp-agentguard-firewall/`](mcp-agentguard-firewall/) | Fail-closed MCP AI wallet spending firewall middleware (Node 34/34 + Python 5/5 tests) |

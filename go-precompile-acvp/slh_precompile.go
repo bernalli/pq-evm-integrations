@@ -23,6 +23,20 @@ const (
 	// Provisional gas constants matching 0xPolygon/bor#2516 params/protocol_params.go.
 	SLHDSASha2128sVerifyBaseGas uint64 = 41000
 	SLHDSAVerifyPerWordGas      uint64 = 12
+
+	// OKX X Layer SLH-DSA-SHA2-128s precompile constants (okx/xlayer-reth v0.0.8.2).
+	// Wire layout is fixed 7,920 bytes: pk (32 B) || msg (32 B) || sig (7856 B),
+	// FIPS 205 pure mode with empty context, flat 30,000 precompile gas, zero-revert
+	// (32-byte zero output on invalid signature, wrong length, or non-empty context).
+	XLayerPrecompileAddress      = "0x786c617965720000000000000000000000000101"
+	XLayerPrecompileName         = "XLAYER_SLHDSASHA2128SVERIFY"
+	XLayerTestnetChainID  uint64 = 1952
+	XLayerTestnetBlock    uint64 = 48577000
+	XLayerMainnetChainID  uint64 = 196
+	XLayerMainnetBlock    uint64 = 79227000
+	XLayerMsgLen                 = 32
+	XLayerInputLen               = SLHDSASha2128sPKLen + XLayerMsgLen + SLHDSASha2128sSigLen // 7920 bytes
+	XLayerVerifyFlatGas   uint64 = 30000
 )
 
 // DER SubjectPublicKeyInfo prefix for OID 2.16.840.1.101.3.4.3.20 (id-slh-dsa-sha2-128s).
@@ -141,6 +155,16 @@ func EncodeInput(pk, sig, msg []byte) []byte {
 	return out
 }
 
+// EncodeXLayerInput builds the OKX X Layer 0x786c617965720000000000000000000000000101 wire layout:
+// pk (32 B) || msg (32 B) || sig (7856 B) = 7,920 bytes exact.
+func EncodeXLayerInput(pk, msg, sig []byte) []byte {
+	out := make([]byte, 0, len(pk)+len(msg)+len(sig))
+	out = append(out, pk...)
+	out = append(out, msg...)
+	out = append(out, sig...)
+	return out
+}
+
 // RequiredGas computes 41000 + 12 * ((len(msg) + 31) / 32), where msg = input[7888:] when len(input) > 7888.
 func RequiredGas(input []byte) uint64 {
 	if len(input) <= SLHDSASha2128sInputPrefix {
@@ -149,6 +173,11 @@ func RequiredGas(input []byte) uint64 {
 	msgLen := uint64(len(input) - SLHDSASha2128sInputPrefix)
 	words := (msgLen + 31) / 32
 	return SLHDSASha2128sVerifyBaseGas + words*SLHDSAVerifyPerWordGas
+}
+
+// RequiredGasXLayer returns the flat 30,000 gas cost of OKX X Layer's SLH-DSA-SHA2-128s precompile.
+func RequiredGasXLayer(_ []byte) uint64 {
+	return XLayerVerifyFlatGas
 }
 
 // OpenSSLOracle implements the 0x0115 precompile specification using a real OpenSSL 3.5+ binary
@@ -216,6 +245,56 @@ func resolveLibcrypto(opensslBin string) string {
 		}
 	}
 	return ""
+}
+
+// XLayerOpenSSLOracle implements the OKX X Layer SLH-DSA-SHA2-128s precompile specification
+// (0x786c617965720000000000000000000000000101, okx/xlayer-reth v0.0.8.2) using OpenSSL 3.5+.
+type XLayerOpenSSLOracle struct {
+	Oracle *OpenSSLOracle
+}
+
+// XLayer returns an OKX X Layer profile adapter backed by this OpenSSL oracle.
+func (o *OpenSSLOracle) XLayer() *XLayerOpenSSLOracle {
+	return &XLayerOpenSSLOracle{Oracle: o}
+}
+
+// NewXLayerOpenSSLOracle constructs an OKX X Layer profile oracle backed by OpenSSL 3.5+.
+func NewXLayerOpenSSLOracle() (*XLayerOpenSSLOracle, error) {
+	o, err := NewOpenSSLOracle()
+	if err != nil {
+		return nil, err
+	}
+	return o.XLayer(), nil
+}
+
+func (x *XLayerOpenSSLOracle) Name() string {
+	return XLayerPrecompileName
+}
+
+func (x *XLayerOpenSSLOracle) RequiredGas(input []byte) uint64 {
+	return RequiredGasXLayer(input)
+}
+
+// Run verifies input laid out as pk (32 B) || msg (32 B) || sig (7856 B) = 7,920 bytes exact in
+// FIPS 205 pure mode with empty context. Matches OKX X Layer semantics: returns 32-byte uint256(1)
+// on valid proof and 32-byte uint256(0) with nil error on any invalid signature, non-empty context,
+// or wrong input length (zero-revert).
+func (x *XLayerOpenSSLOracle) Run(input []byte) ([]byte, error) {
+	if len(input) != XLayerInputLen {
+		return False32Byte(), nil
+	}
+	pk := input[:SLHDSASha2128sPKLen]
+	msg := input[SLHDSASha2128sPKLen : SLHDSASha2128sPKLen+XLayerMsgLen]
+	sig := input[SLHDSASha2128sPKLen+XLayerMsgLen:]
+
+	ok, err := x.Oracle.VerifyPure(pk, sig, msg, nil)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return True32Byte(), nil
+	}
+	return False32Byte(), nil
 }
 
 func (o *OpenSSLOracle) Name() string {

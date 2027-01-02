@@ -412,3 +412,245 @@ func TestSlhDsaPrecompileOutputIsolationAndDeterminism(t *testing.T) {
 	}
 	assertBool32(t, out2, v.ExpectedEmptyContext, "second-run")
 }
+
+type xlayerCorpus struct {
+	Source            string         `json:"source"`
+	ParameterSet      string         `json:"parameterSet"`
+	PrecompileAddress string         `json:"precompileAddress"`
+	WireLayout        string         `json:"wireLayout"`
+	Mode              string         `json:"mode"`
+	FlatGas           uint64         `json:"flatGas"`
+	Count             int            `json:"count"`
+	Vectors           []xlayerVector `json:"vectors"`
+}
+
+type xlayerVector struct {
+	ID                  string `json:"id"`
+	PK                  string `json:"pk"`
+	Context             string `json:"context"`
+	Message             string `json:"message"`
+	Signature           string `json:"signature"`
+	ExpectedXLayer      bool   `json:"expectedXLayer"`
+	ExpectedWithContext bool   `json:"expectedWithContext"`
+	Reason              string `json:"reason"`
+}
+
+func loadXLayerCorpus(t *testing.T) xlayerCorpus {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("vectors", "xlayer_slh_128s_32b.json"))
+	if err != nil {
+		t.Fatalf("failed to load X Layer 32B vectors: %v", err)
+	}
+	var corpus xlayerCorpus
+	if err := json.Unmarshal(raw, &corpus); err != nil {
+		t.Fatalf("failed to parse X Layer 32B vectors: %v", err)
+	}
+	if corpus.Count != len(corpus.Vectors) || len(corpus.Vectors) == 0 {
+		t.Fatalf("invalid X Layer vector count: header=%d actual=%d", corpus.Count, len(corpus.Vectors))
+	}
+	if corpus.PrecompileAddress != XLayerPrecompileAddress {
+		t.Fatalf("unexpected X Layer address: got %s want %s", corpus.PrecompileAddress, XLayerPrecompileAddress)
+	}
+	if corpus.FlatGas != XLayerVerifyFlatGas {
+		t.Fatalf("unexpected X Layer flatGas: got %d want %d", corpus.FlatGas, XLayerVerifyFlatGas)
+	}
+	return corpus
+}
+
+// RunXLayerDifferentialHarness executes the fixed 7,920-byte (pk(32)||msg(32)||sig(7856)) OKX X Layer
+// corpus against any VerifyFunc (for example XLayerOpenSSLOracle.Run or a live eth_call wrapper
+// targeting 0x786c617965720000000000000000000000000101 on chainId 1952 / 196).
+func RunXLayerDifferentialHarness(t *testing.T, verify VerifyFunc, corpus xlayerCorpus) {
+	t.Helper()
+	for _, v := range corpus.Vectors {
+		v := v
+		t.Run(v.ID, func(t *testing.T) {
+			pk := decodeHexField(t, "pk", v.PK)
+			msg := decodeHexField(t, "message", v.Message)
+			sig := decodeHexField(t, "signature", v.Signature)
+			if len(pk) != SLHDSASha2128sPKLen || len(msg) != XLayerMsgLen || len(sig) != SLHDSASha2128sSigLen {
+				t.Fatalf("%s: unexpected field lengths pk=%d msg=%d sig=%d", v.ID, len(pk), len(msg), len(sig))
+			}
+			input := EncodeXLayerInput(pk, msg, sig)
+			if len(input) != XLayerInputLen {
+				t.Fatalf("%s: expected 7920 B X Layer input, got %d B", v.ID, len(input))
+			}
+
+			out, err := verify(input)
+			if err != nil {
+				t.Fatalf("%s: X Layer Run returned unexpected error: %v", v.ID, err)
+			}
+			assertBool32(t, out, v.ExpectedXLayer, v.ID)
+		})
+	}
+}
+
+func TestXLayerPrecompileGasFormulaAndMetadata(t *testing.T) {
+	if XLayerPrecompileAddress != "0x786c617965720000000000000000000000000101" {
+		t.Fatalf("unexpected X Layer precompile address: %s", XLayerPrecompileAddress)
+	}
+	if XLayerTestnetChainID != 1952 || XLayerTestnetBlock != 48577000 {
+		t.Fatalf("unexpected X Layer testnet activation: chain=%d block=%d", XLayerTestnetChainID, XLayerTestnetBlock)
+	}
+	if XLayerMainnetChainID != 196 || XLayerMainnetBlock != 79227000 {
+		t.Fatalf("unexpected X Layer mainnet activation: chain=%d block=%d", XLayerMainnetChainID, XLayerMainnetBlock)
+	}
+	if XLayerInputLen != 7920 {
+		t.Fatalf("expected XLayerInputLen=7920, got %d", XLayerInputLen)
+	}
+	for _, n := range []int{0, 32, 64, 7919, 7920, 7921, 16384} {
+		if got := RequiredGasXLayer(make([]byte, n)); got != 30000 {
+			t.Fatalf("RequiredGasXLayer(len=%d) = %d, want 30000", n, got)
+		}
+	}
+}
+
+func TestXLayerPrecompileVectorsAndDomainSeparation(t *testing.T) {
+	xlayer, err := NewXLayerOpenSSLOracle()
+	if err != nil {
+		t.Fatalf("OpenSSL 3.5+ oracle unavailable: %v", err)
+	}
+	corpus := loadXLayerCorpus(t)
+
+	// 1. Run the OKX X Layer 7,920-byte harness (pk(32)||msg(32)||sig(7856), empty context).
+	RunXLayerDifferentialHarness(t, xlayer.Run, corpus)
+
+	// 2. Verify domain separation on non-empty-context vectors and cross-profile parity with Bor 0x0115.
+	for _, v := range corpus.Vectors {
+		v := v
+		t.Run("cross-check/"+v.ID, func(t *testing.T) {
+			pk := decodeHexField(t, "pk", v.PK)
+			msg := decodeHexField(t, "message", v.Message)
+			sig := decodeHexField(t, "signature", v.Signature)
+			ctx := decodeHexField(t, "context", v.Context)
+
+			okCtx, err := xlayer.Oracle.VerifyPure(pk, sig, msg, ctx)
+			if err != nil {
+				t.Fatalf("VerifyPure failed: %v", err)
+			}
+			if okCtx != v.ExpectedWithContext {
+				t.Fatalf("%s VerifyPure(ctx): got %v, want %v", v.ID, okCtx, v.ExpectedWithContext)
+			}
+
+			// Re-encode the exact same 32 B vector into Polygon Bor 0x0115 wire order (pk||sig||msg).
+			borOut, err := xlayer.Oracle.Run(EncodeInput(pk, sig, msg))
+			if err != nil {
+				t.Fatalf("Bor Run failed: %v", err)
+			}
+			assertBool32(t, borOut, v.ExpectedXLayer, "bor-parity/"+v.ID)
+		})
+	}
+}
+
+func TestXLayerPrecompileNegativeCases(t *testing.T) {
+	xlayer, err := NewXLayerOpenSSLOracle()
+	if err != nil {
+		t.Fatalf("OpenSSL 3.5+ oracle unavailable: %v", err)
+	}
+	corpus := loadXLayerCorpus(t)
+
+	var validVec, ctxVec xlayerVector
+	var hasValid, hasCtx bool
+	for _, v := range corpus.Vectors {
+		if v.ExpectedXLayer && !hasValid {
+			validVec = v
+			hasValid = true
+		}
+		if !v.ExpectedXLayer && v.ExpectedWithContext && !hasCtx {
+			ctxVec = v
+			hasCtx = true
+		}
+	}
+	if !hasValid || !hasCtx {
+		t.Fatal("X Layer corpus must contain both a valid empty-context vector and a valid non-empty-context vector")
+	}
+
+	pk := decodeHexField(t, "pk", validVec.PK)
+	msg := decodeHexField(t, "message", validVec.Message)
+	sig := decodeHexField(t, "signature", validVec.Signature)
+	valid7920 := EncodeXLayerInput(pk, msg, sig)
+
+	// Baseline sanity check: unmodified 7,920-byte X Layer input MUST return uint256(1), nil.
+	out, err := xlayer.Run(valid7920)
+	if err != nil {
+		t.Fatalf("X Layer valid baseline failed: %v", err)
+	}
+	assertBool32(t, out, true, "xlayer-valid-7920B")
+
+	ctxInput := EncodeXLayerInput(
+		decodeHexField(t, "ctx-pk", ctxVec.PK),
+		decodeHexField(t, "ctx-msg", ctxVec.Message),
+		decodeHexField(t, "ctx-sig", ctxVec.Signature),
+	)
+
+	// Verify ACVP variable-length messages (!= 32 B) return false32Byte on X Layer's fixed 7,920 B gate.
+	acvp := loadACVPCorpus(t)
+	acvpV := acvp.Vectors[0]
+	acvpVarLenInput := EncodeXLayerInput(
+		decodeHexField(t, "acvp-pk", acvpV.PK),
+		decodeHexField(t, "acvp-msg", acvpV.Message),
+		decodeHexField(t, "acvp-sig", acvpV.Signature),
+	)
+
+	negatives := []struct {
+		name  string
+		input []byte
+	}{
+		{"empty-0B", []byte{}},
+		{"short-64B-pk-msg-only", append(append([]byte(nil), pk...), msg...)},
+		{"short-7919B", valid7920[:XLayerInputLen-1]},
+		{"extra-byte-7921B", append(append([]byte(nil), valid7920...), 0x00)},
+		{"bor-order-pk-sig-msg-7920B", EncodeInput(pk, sig, msg)},
+		{"all-zero-7920B", make([]byte, XLayerInputLen)},
+		{"nonempty-ctx-7920B", ctxInput},
+		{"1bit-flip-pk", flipBit(valid7920, 0, 0x01)},
+		{"1bit-flip-msg", flipBit(valid7920, SLHDSASha2128sPKLen, 0x01)},
+		{"1bit-flip-sig-R-byte0", flipBit(valid7920, SLHDSASha2128sPKLen+XLayerMsgLen, 0x01)},
+		{"1bit-flip-sig-HT-last", flipBit(valid7920, XLayerInputLen-1, 0x01)},
+		{"acvp-variable-msg-len-rejected", acvpVarLenInput},
+	}
+
+	for _, tc := range negatives {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := xlayer.Run(tc.input)
+			if err != nil {
+				t.Fatalf("X Layer negative case %s returned error %v; precompile must return false32Byte, nil", tc.name, err)
+			}
+			assertBool32(t, got, false, tc.name)
+		})
+	}
+}
+
+func TestXLayerPrecompileOutputIsolationAndDeterminism(t *testing.T) {
+	xlayer, err := NewXLayerOpenSSLOracle()
+	if err != nil {
+		t.Fatalf("OpenSSL 3.5+ oracle unavailable: %v", err)
+	}
+	corpus := loadXLayerCorpus(t)
+	v := corpus.Vectors[0]
+	input := EncodeXLayerInput(
+		decodeHexField(t, "pk", v.PK),
+		decodeHexField(t, "message", v.Message),
+		decodeHexField(t, "signature", v.Signature),
+	)
+
+	gas1 := xlayer.RequiredGas(input)
+	out1, err := xlayer.Run(input)
+	if err != nil {
+		t.Fatalf("first X Layer Run failed: %v", err)
+	}
+	assertBool32(t, out1, v.ExpectedXLayer, "xlayer-first-run")
+
+	out1[31] ^= 0xff
+
+	gas2 := xlayer.RequiredGas(input)
+	out2, err := xlayer.Run(input)
+	if err != nil {
+		t.Fatalf("second X Layer Run failed: %v", err)
+	}
+	if gas1 != XLayerVerifyFlatGas || gas1 != gas2 {
+		t.Fatalf("X Layer gas mismatch: gas1=%d gas2=%d want=%d", gas1, gas2, XLayerVerifyFlatGas)
+	}
+	assertBool32(t, out2, v.ExpectedXLayer, "xlayer-second-run")
+}

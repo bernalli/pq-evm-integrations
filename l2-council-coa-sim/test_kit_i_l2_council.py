@@ -4,10 +4,10 @@ Validates:
 - All 6 primary L2 Security Council presets (plus optional Starknet 7th)
 - Dual L2BEAT Stage-2 pass/fail boundaries (0.25 blocking vs 0.50 external seats)
 - Quorum-Atlas covering designs C(12,3,2)=24 and C(10,3,2)=17 & offline gap
-- Hard rejection of retired 101-bit Fp3 STARK profiles (RETIRED_SECURITY_TIER)
+- Hard rejection of retired 101-bit Fp3 STARK profiles (RETIRED_SECURITY_TIER) and retired Calendar-SHRINCS (RETIRED_SCHEME, 0x05 reserved; 5 active schemes)
 - Arbitrum 95,000 B & Linea 60,000 B sequencer size rejections
-- Fp4Compact128V2Erc8569Adapter C128 (~16.83M > 16,777,216) rejection vs C64 / 2-tx DCFS
-- v0.9.0 128-bit Fp4 Single-L2 floor, private-builder EIP-7934 fallback, t>=12 crossover
+- Fp4Compact128V2Erc8569Adapter v2.0.0 QuorumFp4WindowEval (C64 15,895,440 / C128 16,043,730 & ERC-1271 15,951,939 / 16,100,107 PASS < 16,777,216; live Sepolia t=1 16,232,380 / 16,381,483; Safe 1.5.0 16,507,888 / 16,654,254 FAILS EIP-150 4-hop)
+- v2.0.0 128-bit Fp4 Single-L2 floor, private-builder EIP-7934 fallback, t>=12 crossover
 - Exact Python <-> Node.js engine parity across all 6 councils x 4 rails
 - Zero external CDN <script>/<link> tags and proper HTML escaping in index.html
 """
@@ -205,28 +205,48 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
         self.assertTrue(r18["sequencer_fit"]["l1_op_base"]["fits"])
         self.assertFalse(r19["sequencer_fit"]["l1_op_base"]["fits"])
 
-    def test_09_compact128_adapter_c128_eip7825_rejection_vs_c64(self) -> None:
+    def test_09_compact128_v200_adapter_and_erc1271_pass_while_safe150_fails_eip150(self) -> None:
         rail = sim.evaluate_rail("fp4_compact128_v2_adapter", 12, 9, network="l1_op_base", eip7976=True)
         c64 = rail["variants"]["C64"]
         c128 = rail["variants"]["C128"]
 
-        # C64: ~16.68M <= 16,777,216 (tight, pending live estimateGas)
+        # Live Sepolia v1.0.0 direct receipts (t=1 fixtures)
+        self.assertEqual(c64["sepolia_live_gas_used"], 16_232_380)
+        self.assertEqual(c64["rlp_bytes"], 121_113)
+        self.assertEqual(c128["sepolia_live_gas_used"], 16_381_483)
+        self.assertEqual(c128["rlp_bytes"], 120_729)
+
+        # C64 v2.0.0 QuorumFp4WindowEval (Prague=Osaka): adapter & standalone ERC-1271 PASS < 16,777,216
+        self.assertEqual(c64["adapter_gas_used"], 15_895_440)
+        self.assertEqual(c64["erc1271_gas_used"], 15_951_939)
         self.assertLessEqual(c64["outer_gas_limit"], sim.EIP_7825_TX_GAS_CAP)
-        self.assertGreater(c64["outer_gas_limit"], 16_650_000)
-        self.assertLess(c64["outer_gas_limit"], 16_700_000)
         self.assertTrue(c64["eip7825_pass"])
-        self.assertEqual(c64["verdict"], "TIGHT_PENDING_LIVE_ESTIMATE_GAS")
+        self.assertTrue(c64["erc1271_eip7825_pass"])
+        self.assertEqual(c64["verdict"], "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY")
+        # Safe 1.5.0 execTransaction fails EIP-150 4-hop cap
+        self.assertEqual(c64["safe_v15_gas_used"], 16_507_888)
+        self.assertGreater(c64["safe_v15_outer_gas_limit"], sim.EIP_7825_TX_GAS_CAP)
+        self.assertFalse(c64["safe_v15_eip7825_pass"])
+        self.assertEqual(c64["safe_v15_verdict"], "REJECTED_SAFE_V15_EIP150_4HOP")
 
-        # C128: ~16.83M > 16,777,216 REJECTED on public mempool
-        self.assertGreater(c128["outer_gas_limit"], sim.EIP_7825_TX_GAS_CAP)
-        self.assertGreater(c128["outer_gas_limit"], 16_800_000)
-        self.assertFalse(c128["eip7825_pass"])
-        self.assertEqual(c128["verdict"], "REJECTED_EIP7825_PUBLIC_MEMPOOL")
+        # C128 v2.0.0 QuorumFp4WindowEval (Prague=Osaka): adapter & standalone ERC-1271 PASS < 16,777,216
+        self.assertEqual(c128["adapter_gas_used"], 16_043_730)
+        self.assertEqual(c128["erc1271_gas_used"], 16_100_107)
+        self.assertLessEqual(c128["outer_gas_limit"], sim.EIP_7825_TX_GAS_CAP)
+        self.assertTrue(c128["eip7825_pass"])
+        self.assertTrue(c128["erc1271_eip7825_pass"])
+        self.assertEqual(c128["verdict"], "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY")
+        # Safe 1.5.0 execTransaction fails EIP-150 4-hop cap
+        self.assertEqual(c128["safe_v15_gas_used"], 16_654_254)
+        self.assertGreater(c128["safe_v15_outer_gas_limit"], sim.EIP_7825_TX_GAS_CAP)
+        self.assertFalse(c128["safe_v15_eip7825_pass"])
+        self.assertEqual(c128["safe_v15_verdict"], "REJECTED_SAFE_V15_EIP150_4HOP")
 
-        # Large council (N=100 > 64) forces C128 -> REJECTED_EIP7825_PUBLIC_MEMPOOL
+        # Large council (N=100 > 64) selects C128 adapter, which passes EIP-7825 under v2.0.0
         large = sim.evaluate_rail("fp4_compact128_v2_adapter", 100, 64, network="l1_op_base", eip7976=True)
         self.assertEqual(large["selected_variant"], "C128")
-        self.assertEqual(large["verdict"], "REJECTED_EIP7825_PUBLIC_MEMPOOL")
+        self.assertEqual(large["verdict"], "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY")
+        self.assertFalse(large["variants"]["C128"]["safe_v15_eip7825_pass"])
 
     def test_10_arbitrum_95kb_and_linea_60kb_reject_compact128_and_require_dcfs(self) -> None:
         arb_rail = sim.evaluate_rail("fp4_compact128_v2_adapter", 12, 9, network="arbitrum", eip7976=True)
@@ -242,7 +262,7 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
         self.assertEqual(linea_rail["sequencer_fit"]["linea"]["dcfs_chunks_required"], 3)
 
     def test_11_v090_fp4_single_l2_eip7976_floor_and_crossover_t12(self) -> None:
-        # At t=9: Direct SLH-DSA (~8.86M) beats v0.9.0 Fp4 Single-L2 (~11.02M post-7976)
+        # At t=9: Direct SLH-DSA (~8.86M) beats v2.0.0 Fp4 Single-L2 (~11.02M post-7976)
         slh9 = sim.evaluate_rail("direct_slh_dsa_128s", 12, 9, network="l1_op_base", eip7976=True)
         l2_9 = sim.evaluate_rail("v090_fp4_single_l2", 12, 9, network="l1_op_base", eip7976=True)
         self.assertEqual(l2_9["gas_regime"], "FLOOR_BOUND")
@@ -384,21 +404,39 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "RETIRED_SECURITY_TIER")
 
         # Allowed active 128-bit Fp4 schemes (SLH-DSA, Falcon-512, leanXMSS) and direct profiles pass
+        # Calendar-SHRINCS is retired in pq-stark-prover v2.0.0 (scheme ID 0x05 reserved).
         active_cases = (
             "direct_slh_dsa_128s",
             "direct_leansphincs_160",
             "direct_ml_dsa_65",
-            "direct_calendar_shrincs",
             "v090_fp4_single_l2",
+            "v200_fp4_single_l2",
             "v090_fp4_slh_dsa_128s",
+            "v200_fp4_slh_dsa_128s",
             "v090_fp4_falcon_512",
+            "v200_fp4_falcon_512",
             "v090_fp4_leanxmss",
+            "v200_fp4_leanxmss",
             "fp4_compact128_v2_adapter",
+            "fp4_compact128_v2_c128",
         )
         for profile in active_cases:
             res = sim.validate_security_tier(profile)
             self.assertTrue(res["allowed"])
             self.assertEqual(res["status"], "ACTIVE_TIER")
+
+        # Retired Calendar-SHRINCS (0x05 reserved) must fail closed with RETIRED_SCHEME
+        retired_scheme_cases = ("direct_calendar_shrincs", "calendar_shrincs")
+        for profile in retired_scheme_cases:
+            with self.assertRaises(sim.RetiredSchemeError, msg=profile) as ctx:
+                sim.validate_security_tier(profile)
+            self.assertEqual(ctx.exception.code, "RETIRED_SCHEME")
+
+        # Active council schemes list has exactly the 5 pq-stark-prover v2.0.0 active schemes
+        self.assertEqual(len(sim.ACTIVE_COUNCIL_SCHEMES), 5)
+        self.assertNotIn("Calendar-SHRINCS", sim.ACTIVE_COUNCIL_SCHEMES)
+        self.assertNotIn("Calendar-SHRINCS", sim.DIRECT_ONLY_COUNCIL_SCHEMES)
+        self.assertIn("Calendar-SHRINCS", sim.RETIRED_SCHEMES)
 
         # Empty, oversized, or unrecognized profiles fail closed with UNKNOWN_PROFILE
         for bad in ("", "   ", "unknown_garbage_profile", "x" * 129):
@@ -406,11 +444,15 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
                 sim.validate_security_tier(bad)
             self.assertEqual(ctx.exception.code, "UNKNOWN_PROFILE")
 
-        # Exact Node.js parity on retired, active, and unknown profile checks
+        # Exact Node.js parity on retired, retired-scheme, active, and unknown profile checks
         js_checks = _run_node_eval(
             f"const retired = {json.dumps(list(retired_cases))};\n"
+            f"const retiredSchemes = {json.dumps(list(retired_scheme_cases))};\n"
             f"const active = {json.dumps(list(active_cases))};\n"
             "const rCodes = retired.map((p) => {\n"
+            "  try { validateSecurityTier(p); return 'OK'; } catch (e) { return e.code; }\n"
+            "});\n"
+            "const rsCodes = retiredSchemes.map((p) => {\n"
             "  try { validateSecurityTier(p); return 'OK'; } catch (e) { return e.code; }\n"
             "});\n"
             "const aCodes = active.map(p => validateSecurityTier(p).status);\n"
@@ -418,12 +460,13 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
             "try { validateSecurityTier('unknown_garbage_profile'); } catch (e) { uCode = e.code; }\n"
             "let eCode = 'OK';\n"
             "try { validateSecurityTier(''); } catch (e) { eCode = e.code; }\n"
-            "console.log(JSON.stringify({ rCodes, aCodes, uCode, eCode }));"
+            "console.log(JSON.stringify({ rCodes, rsCodes, aCodes, uCode, eCode }));"
         )
         self.assertEqual(
             js_checks,
             {
                 "rCodes": ["RETIRED_SECURITY_TIER"] * len(retired_cases),
+                "rsCodes": ["RETIRED_SCHEME"] * len(retired_scheme_cases),
                 "aCodes": ["ACTIVE_TIER"] * len(active_cases),
                 "uCode": "UNKNOWN_PROFILE",
                 "eCode": "UNKNOWN_PROFILE",
@@ -561,19 +604,18 @@ class TestKitIL2CouncilSimulator(unittest.TestCase):
         self.assertTrue(atlas_9of12["is_exact_bound"])
         self.assertEqual(atlas_9of12["design_notation"], "C(12,3,2)=24")
 
-        # P2-I6: N > 64 (C128 REJECTED_EIP7825) never recommends or falls back to rejected C128 adapter
+        # v2.0.0 C128 adapter fits <128 KiB / <16.78M on L1/OP/Base while flagging Safe 1.5.0 EIP-150 fail;
+        # on Arbitrum 95 KB cap, all 1-tx rails exceed the sequencer byte cap and require 2-tx DCFS or L1 Single-L2.
         large_l1_7623 = sim.evaluate_council(100, 64, 80, network="l1_op_base", eip7976=False)
-        self.assertEqual(large_l1_7623["recommendation"]["recommended_rail"], "v090_fp4_single_l2")
-        self.assertNotEqual(
-            large_l1_7623["recommendation"]["stateless_fips_fallback"], "fp4_compact128_v2_adapter"
-        )
-        self.assertIn("~8.37M under EIP-7623", large_l1_7623["recommendation"]["rationale"])
+        self.assertEqual(large_l1_7623["recommendation"]["recommended_rail"], "fp4_compact128_v2_adapter")
+        self.assertEqual(large_l1_7623["recommendation"]["stateless_fips_fallback"], "v090_fp4_single_l2")
+        self.assertIn("Safe 1.5.0", large_l1_7623["recommendation"]["rationale"])
+        self.assertIn("v2.0.0", large_l1_7623["rails"]["v090_fp4_single_l2"]["name"])
 
         large_arb = sim.evaluate_council(100, 64, 80, network="arbitrum", eip7976=True)
-        self.assertEqual(large_arb["recommendation"]["recommended_rail"], "v090_fp4_single_l2")
-        self.assertNotEqual(
-            large_arb["recommendation"]["stateless_fips_fallback"], "fp4_compact128_v2_adapter"
-        )
+        self.assertEqual(large_arb["recommendation"]["recommended_rail"], "fp4_compact128_v2_adapter")
+        self.assertEqual(large_arb["recommendation"]["stateless_fips_fallback"], "v090_fp4_single_l2")
+        self.assertIn("2-tx+ DCFS", large_arb["recommendation"]["rationale"])
 
 
 if __name__ == "__main__":

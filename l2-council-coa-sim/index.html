@@ -240,12 +240,13 @@
     </header>
 
     <div class="banner">
-      <strong>Shadow-Only Reference:</strong> Unaudited test bench software.
-      <strong>Retired 101-bit Fp3 STARKs</strong> are hard-rejected (<span class="mono">RETIRED_SECURITY_TIER</span>).
-      <strong>128-bit Fp4</strong> STARK aggregation covers <span class="mono">SLH-DSA-SHA2-128s</span>,
-      <span class="mono">Falcon-512</span>, and <span class="mono">leanXMSS</span> only
-      (<span class="mono">leanSPHINCS-160</span>, <span class="mono">ML-DSA-65</span>, and
-      <span class="mono">Calendar-SHRINCS</span> are direct-mode only on council rails).
+      <strong>Shadow-Only Reference (pq-stark-prover v2.0.0, 5 active schemes):</strong> Unaudited test bench software.
+      <strong>Retired 101-bit Fp3 STARKs</strong> (<span class="mono">RETIRED_SECURITY_TIER</span>) and
+      <strong>Calendar-SHRINCS</strong> (<span class="mono">RETIRED_SCHEME</span>, ID <span class="mono">0x05</span> reserved)
+      are hard-rejected. <strong>128-bit Fp4</strong> STARK aggregation covers
+      <span class="mono">SLH-DSA-SHA2-128s</span>, <span class="mono">Falcon-512</span>, and
+      <span class="mono">leanXMSS</span> only (<span class="mono">leanSPHINCS-160</span> and
+      <span class="mono">ML-DSA-65</span> are direct-mode only on council rails).
     </div>
 
     <section class="controls" aria-label="Simulation Controls">
@@ -377,19 +378,24 @@ const LEANSPHINCS_FRAMING_BASE_BYTES = 128;
 const LEANSPHINCS_EXEC_GAS_PER_SIG = 93140;
 const LEANSPHINCS_CALLDATA_STD_GAS_PER_BYTE = 16;
 
-const COMPACT128_ADAPTER_COPY_OVERHEAD = 60000;
 const COMPACT128_VARIANTS = {
   C64: {
     max_seats: 64,
     rlp_bytes: 121113,
-    raw_gas_used: 16230000,
-    raw_estimated_gas: 16360000,
+    sepolia_live_gas_used: 16232380,
+    local_direct_gas_used: 15837613,
+    adapter_gas_used: 15895440,
+    erc1271_gas_used: 15951939,
+    safe_v15_gas_used: 16507888,
   },
   C128: {
     max_seats: 128,
     rlp_bytes: 120729,
-    raw_gas_used: 16380000,
-    raw_estimated_gas: 16510000,
+    sepolia_live_gas_used: 16381483,
+    local_direct_gas_used: 15986137,
+    adapter_gas_used: 16043730,
+    erc1271_gas_used: 16100107,
+    safe_v15_gas_used: 16654254,
   },
 };
 
@@ -423,28 +429,45 @@ const ACTIVE_COUNCIL_PROFILES = new Set([
   "direct_leansphincs_160",
   "fp4_compact128_v2_adapter",
   "v090_fp4_single_l2",
+  "v200_fp4_single_l2",
+  "v2_0_0_fp4_single_l2",
   "direct_ml_dsa_65",
   "direct_mldsa65",
   "direct_mldsa_65",
-  "direct_calendar_shrincs",
   "direct_falcon_512",
   "direct_falcon512",
   "direct_leanxmss",
   "v090_fp4_slh_dsa_128s",
   "v0_9_0_fp4_slh_dsa_128s",
+  "v200_fp4_slh_dsa_128s",
+  "v2_0_0_fp4_slh_dsa_128s",
   "fp4_128bit_slh_dsa_128s",
   "v090_fp4_falcon_512",
   "v0_9_0_fp4_falcon_512",
   "v090_fp4_falcon512",
+  "v200_fp4_falcon_512",
+  "v2_0_0_fp4_falcon_512",
+  "v200_fp4_falcon512",
   "fp4_128bit_falcon_512",
   "v090_fp4_leanxmss",
   "v0_9_0_fp4_leanxmss",
+  "v200_fp4_leanxmss",
+  "v2_0_0_fp4_leanxmss",
   "fp4_128bit_leanxmss",
   "fp4_compact128_v2_c64",
+  "fp4_compact128_v2_c128",
 ]);
 
+const ACTIVE_COUNCIL_SCHEMES = [
+  "SLH-DSA-SHA2-128s",
+  "leanSPHINCS-160",
+  "Falcon-512",
+  "ML-DSA-65",
+  "leanXMSS",
+];
 const FP4_128BIT_ALLOWED_SCHEMES = ["SLH-DSA-SHA2-128s", "Falcon-512", "leanXMSS"];
-const DIRECT_ONLY_COUNCIL_SCHEMES = ["leanSPHINCS-160", "ML-DSA-65", "Calendar-SHRINCS"];
+const DIRECT_ONLY_COUNCIL_SCHEMES = ["leanSPHINCS-160", "ML-DSA-65"];
+const RETIRED_SCHEMES = ["Calendar-SHRINCS"];
 const EXACT_SCHOENHEIM_COVERINGS = new Set(["12,3,2", "10,3,2", "13,3,2", "11,3,2"]);
 
 const COUNCIL_PRESETS = {
@@ -563,6 +586,18 @@ function ceilDiv(num, den) {
   return Math.floor((num + den - 1) / den);
 }
 
+function eip150OuterGasLimit(gasUsed, hops) {
+  let limit = gasUsed;
+  for (let i = 0; i < hops; i += 1) {
+    limit += ceilDiv(limit, EIP_150_DIVISOR);
+  }
+  return limit;
+}
+
+function fmtCommas(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 function roundRatio6(num, den) {
   const scaled = num * 1000000;
   let q = Math.floor(scaled / den);
@@ -640,6 +675,8 @@ function validateSecurityTier(railOrProfileId) {
     compact.includes("fp4") ||
     compact.includes("v090") ||
     compact.includes("v0_9_0") ||
+    compact.includes("v200") ||
+    compact.includes("v2_0_0") ||
     compact.includes("single_l2") ||
     compact.includes("compact128") ||
     compact.includes("batch") ||
@@ -648,12 +685,21 @@ function validateSecurityTier(railOrProfileId) {
   if (hasRetiredFp3Token || (hasDirectOnlyScheme && hasStarkAggToken)) {
     const err = new Error(
       "RETIRED_SECURITY_TIER: 101-bit Fp3 STARK profiles (including historical v0.3.x " +
-        "and v0.9.0 STARK profiles for leanSPHINCS-160 / ML-DSA-65 / Calendar-SHRINCS) " +
+        "and STARK profiles for leanSPHINCS-160 / ML-DSA-65 / retired Calendar-SHRINCS) " +
         "are retired on L2 Security Council rails (fail 128-bit finite-Johnson soundness " +
-        "and EIP-7976 economics). Use Direct mode or 128-bit Fp4 " +
+        "and EIP-7976 economics). Use Direct mode or v2.0.0 128-bit Fp4 " +
         "(SLH-DSA-SHA2-128s / Falcon-512 / leanXMSS only)."
     );
     err.code = "RETIRED_SECURITY_TIER";
+    throw err;
+  }
+  if (compact.includes("shrincs")) {
+    const err = new Error(
+      "RETIRED_SCHEME: Calendar-SHRINCS is retired in pq-stark-prover v2.0.0 " +
+        "(scheme ID 0x05 reserved). Active council schemes (5): " +
+        "SLH-DSA-SHA2-128s, leanSPHINCS-160, Falcon-512, ML-DSA-65, leanXMSS."
+    );
+    err.code = "RETIRED_SCHEME";
     throw err;
   }
   if (!ACTIVE_COUNCIL_PROFILES.has(compact)) {
@@ -799,11 +845,16 @@ function evaluateSequencerCaps(payloadBytes) {
 function evaluateCompact128Variant(variantName, network, eip7976) {
   const spec = COMPACT128_VARIANTS[variantName];
   const rlpBytes = spec.rlp_bytes;
-  const rawGasUsed = spec.raw_gas_used;
-  const rawEstimatedGas = spec.raw_estimated_gas;
-  const adapterGasUsed = rawGasUsed + COMPACT128_ADAPTER_COPY_OVERHEAD;
+  const sepoliaLiveGasUsed = spec.sepolia_live_gas_used;
+  const localDirectGasUsed = spec.local_direct_gas_used;
+  const adapterGasUsed = spec.adapter_gas_used;
+  const erc1271GasUsed = spec.erc1271_gas_used;
+  const safeV15GasUsed = spec.safe_v15_gas_used;
+
   const eip150Holdback = ceilDiv(adapterGasUsed, EIP_150_DIVISOR);
-  const outerGasLimit = rawEstimatedGas + COMPACT128_ADAPTER_COPY_OVERHEAD + eip150Holdback;
+  const outerGasLimit = adapterGasUsed + eip150Holdback;
+  const erc1271OuterGasLimit = eip150OuterGasLimit(erc1271GasUsed, 2);
+  const safeV15OuterGasLimit = eip150OuterGasLimit(safeV15GasUsed, 4);
 
   const floorPerByte = eip7976 ? EIP_7976_FLOOR_GAS_PER_BYTE : EIP_7623_FLOOR_GAS_PER_BYTE;
   const calldataFloorGas = TX_BASE_GAS + rlpBytes * floorPerByte;
@@ -811,6 +862,8 @@ function evaluateCompact128Variant(variantName, network, eip7976) {
   const gasRegime = calldataFloorGas > adapterGasUsed ? "FLOOR_BOUND" : "EXEC_BOUND";
 
   const eip7825Pass = outerGasLimit <= EIP_7825_TX_GAS_CAP;
+  const erc1271Eip7825Pass = erc1271OuterGasLimit <= EIP_7825_TX_GAS_CAP;
+  const safeV15Eip7825Pass = safeV15OuterGasLimit <= EIP_7825_TX_GAS_CAP;
   const seqFit = evaluateSequencerCaps(rlpBytes);
   const activeSizePass = seqFit[network].fits;
 
@@ -818,27 +871,35 @@ function evaluateCompact128Variant(variantName, network, eip7976) {
   let fallback;
   if (!eip7825Pass) {
     verdict = "REJECTED_EIP7825_PUBLIC_MEMPOOL";
-    fallback =
-      "Use C64 adapter (for N <= 64) or 2-tx DCFS split; " +
-      "never route C128 adapter through EIP-7825 public mempool.";
+    fallback = "Adapter outer gasLimit exceeds EIP-7825; use 2-tx DCFS or v2.0.0 Single-L2.";
   } else if (!activeSizePass) {
     const chunks = seqFit[network].dcfs_chunks_required;
     verdict = chunks === 2 ? "SIZE_FAIL_USE_2TX_DCFS" : "SIZE_FAIL_USE_MULTI_TX_DCFS";
     fallback = `Split proof via ${chunks}-tx DCFS for ${NETWORK_PROFILES[network].label}.`;
   } else {
-    verdict = "TIGHT_PENDING_LIVE_ESTIMATE_GAS";
+    verdict = "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY";
     fallback =
-      "Fits EIP-7825 tightly (~16.68M outer gasLimit, pending live Sepolia " +
-      "estimateGas & distinct-key receipt); 2-tx DCFS removes EIP-150 headroom risk.";
+      `v2.0.0 QuorumFp4WindowEval ${variantName} adapter (${fmtCommas(adapterGasUsed)} used / ` +
+      `${fmtCommas(outerGasLimit)} outer) and standalone ERC-1271 (${fmtCommas(erc1271GasUsed)}) ` +
+      "PASS EIP-7825 <16.78M locally (Prague=Osaka; pending v2.0.0 Sepolia redeploy & " +
+      `distinct-key receipt; v1.0.0 live Sepolia t=1 direct: ${fmtCommas(sepoliaLiveGasUsed)}). ` +
+      `Safe 1.5.0 execTransaction (${fmtCommas(safeV15GasUsed)} used) FAILS EIP-150 4-hop cap.`;
   }
 
   return {
     variant: variantName,
     max_seats: spec.max_seats,
     rlp_bytes: rlpBytes,
-    raw_gas_used: rawGasUsed,
-    raw_estimated_gas: rawEstimatedGas,
+    sepolia_live_gas_used: sepoliaLiveGasUsed,
+    local_direct_gas_used: localDirectGasUsed,
     adapter_gas_used: adapterGasUsed,
+    erc1271_gas_used: erc1271GasUsed,
+    erc1271_outer_gas_limit: erc1271OuterGasLimit,
+    erc1271_eip7825_pass: erc1271Eip7825Pass,
+    safe_v15_gas_used: safeV15GasUsed,
+    safe_v15_outer_gas_limit: safeV15OuterGasLimit,
+    safe_v15_eip7825_pass: safeV15Eip7825Pass,
+    safe_v15_verdict: safeV15Eip7825Pass ? "PASS_SAFE_V15" : "REJECTED_SAFE_V15_EIP150_4HOP",
     eip150_holdback_gas: eip150Holdback,
     outer_gas_limit: outerGasLimit,
     calldata_floor_gas: calldataFloorGas,
@@ -905,7 +966,7 @@ function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip
       verdict: verdict,
       notes:
         "Prover-free stateless fallback (2,058 B runtime, 0 storage); " +
-        `beats v0.9.0 Fp4 Single-L2 for t < ${dynamicCrossoverT} under ${regimeLabel}.`,
+        `beats v2.0.0 Fp4 Single-L2 for t < ${dynamicCrossoverT} under ${regimeLabel}.`,
     };
   }
 
@@ -956,7 +1017,7 @@ function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip
       notes:
         "Floor-bound under EIP-7976 (>=4.11M at t=9); max t <= 18 under " +
         "128 KiB Geth pool, t <= 13 on Arbitrum 95 KB, t <= 8 on Linea 60 KB. " +
-        "Direct-mode only (v0.9.0 Fp3 STARK retired).",
+        "Direct-mode only (historical Fp3 STARK retired in v2.0.0).",
     };
   }
 
@@ -988,9 +1049,11 @@ function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip
       fallback: selected.fallback,
       variants: { C64: c64, C128: c128 },
       notes:
-        "C64 ~16.68M outer gasLimit is tight pending live estimateGas & " +
-        "distinct-key receipt; C128 ~16.83M > 16.78M is REJECTED on public " +
-        "mempool; 121 KB fails Arbitrum 95 KB & Linea 60 KB (use 2-tx DCFS).",
+        "v2.0.0 QuorumFp4WindowEval (Prague=Osaka): C64 (15,895,440) and C128 (16,043,730) " +
+        "ERC-8569 adapters plus standalone ERC-1271 (15,951,939 / 16,100,107) PASS <16.78M " +
+        "(live v1.0.0 Sepolia t=1 direct: 16,232,380 / 16,381,483; pending v2.0.0 Sepolia " +
+        "redeploy & distinct-key receipt). Safe 1.5.0 execTransaction (16,507,888 / " +
+        "16,654,254 used) FAILS EIP-150 4-hop cap; 121 KB fails Arbitrum 95 KB & Linea 60 KB.",
     };
   }
 
@@ -1025,7 +1088,7 @@ function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip
 
     return {
       rail_id: railId,
-      name: "v0.9.0 128-bit Fp4 Single-L2 (SLH-DSA / Falcon-512 / leanXMSS)",
+      name: "v2.0.0 128-bit Fp4 Single-L2 (SLH-DSA / Falcon-512 / leanXMSS)",
       scheme_scope: [...FP4_128BIT_ALLOWED_SCHEMES],
       security_tier: "128-bit-Fp4-Johnson-m4 (B=1024,g=28,q=21,K320; 129.20b / 106.7b BHT)",
       calldata_or_rlp_bytes: wireBytes,
@@ -1046,10 +1109,10 @@ function evaluateRail(railId, totalSeats, threshold, network = "l1_op_base", eip
       verdict: verdict,
       fallback: fallback,
       notes:
-        `${eip7976 ? "10.98M-11.01M excl. 21k post-EIP-7976 floor" : "8.35M-8.38M exec-bound under EIP-7623"}; ` +
+        `${eip7976 ? "10.98M-11.01M excl. 21k post-EIP-7976 floor" : "8.35M-8.38M exec-bound under EIP-7623"} (v0.8.0/v0.9.0 benchmark carried in v2.0.0); ` +
         `beats Direct SLH-DSA from t >= ${crossoverT}. Excludes leanSPHINCS-160 / ` +
-        "ML-DSA-65 / Calendar-SHRINCS (retired 101-bit Fp3). " +
-        "leanXMSS requires NIST SP 800-208 state isolation.",
+        "ML-DSA-65 (direct-only; Fp3 retired) and Calendar-SHRINCS (retired in v2.0.0, " +
+        "ID 0x05 reserved). leanXMSS requires NIST SP 800-208 state isolation.",
     };
   }
 
@@ -1098,13 +1161,16 @@ function recommendRail(rails, threshold, network) {
     };
   }
   if (c128Adapter.public_mempool_1tx_fit) {
+    const selectedVariant = c128Adapter.selected_variant;
     return {
       recommended_rail: "fp4_compact128_v2_adapter",
       stateless_fips_fallback: "v090_fp4_single_l2",
       rationale:
-        "C64 adapter fits <128 KiB public mempool tightly (~16.68M outer gasLimit, " +
-        "pending live estimateGas); prefer 2-tx DCFS or L1 private builder + EIP-7934 " +
-        "when headroom is required.",
+        `v2.0.0 ${selectedVariant} ERC-8569 adapter (${fmtCommas(c128Adapter.exec_gas_used)} ` +
+        `used / ${fmtCommas(c128Adapter.outer_gas_limit)} outer) fits <128 KiB public ` +
+        "mempool and <16.78M EIP-7825 locally (pending v2.0.0 Sepolia redeploy & distinct-key " +
+        "receipt); Safe 1.5.0 execTransaction fails EIP-150 4-hop cap, so use v2.0.0 Single-L2 " +
+        "(L1 private builder + EIP-7934) or 2-tx DCFS for Safe 1.5.0.",
     };
   }
   if (singleL2.eip7825_pass && NETWORK_PROFILES[network].supports_private_builder_eip7934) {
@@ -1119,7 +1185,7 @@ function recommendRail(rails, threshold, network) {
       recommended_rail: "v090_fp4_single_l2",
       stateless_fips_fallback: fipsFallback,
       rationale:
-        `For t=${threshold}, v0.9.0 128-bit Fp4 Single-L2 (${singleL2GasNote}) ` +
+        `For t=${threshold}, v2.0.0 128-bit Fp4 Single-L2 (${singleL2GasNote}) ` +
         "clears EIP-7825 via L1 private builder + EIP-7934; use 2-tx DCFS for public pool.",
     };
   }
@@ -1181,8 +1247,10 @@ function evaluateCouncil(
     retired_tier_guard: {
       status: "RETIRED_SECURITY_TIER",
       blocked_profiles: Array.from(RETIRED_FP3_PROFILES).sort(),
+      active_council_schemes: [...ACTIVE_COUNCIL_SCHEMES],
       fp4_128bit_allowed_schemes: [...FP4_128BIT_ALLOWED_SCHEMES],
       direct_only_council_schemes: [...DIRECT_ONLY_COUNCIL_SCHEMES],
+      retired_schemes: [...RETIRED_SCHEMES],
     },
     recommendation: rec,
   };
@@ -1239,7 +1307,7 @@ function badge(text, cls) {
 
 function verdictClass(verdict) {
   if (verdict === "PASS_PUBLIC_MEMPOOL") return "pass";
-  if (verdict === "TIGHT_PENDING_LIVE_ESTIMATE_GAS") return "warn";
+  if (verdict === "PASS_ADAPTER_PENDING_SEPOLIA_REDEPLOY") return "warn";
   return "fail";
 }
 
@@ -1360,11 +1428,13 @@ function render() {
   const c64 = res.rails.fp4_compact128_v2_adapter.variants.C64;
   const c128 = res.rails.fp4_compact128_v2_adapter.variants.C128;
   document.getElementById("compactCard").innerHTML =
-    `<h2>Fp4Compact128V2Erc8569Adapter (EIP-150 63/64 Split)</h2>` +
-    `<div class="kv"><span>C64 (N &lt;= 64, ${fmtInt(c64.rlp_bytes)} B)</span><span class="mono">outer ${fmtInt(c64.outer_gas_limit)} ${badge(c64.verdict, verdictClass(c64.verdict))}</span></div>` +
-    `<div class="kv"><span>C128 (N &lt;= 128, ${fmtInt(c128.rlp_bytes)} B)</span><span class="mono">outer ${fmtInt(c128.outer_gas_limit)} ${badge(c128.verdict, "fail")}</span></div>` +
-    `<div class="kv"><span>EIP-7825 Per-Tx Cap</span><span class="mono">${fmtInt(EIP_7825_TX_GAS_CAP)}</span></div>` +
-    `<p class="note">C128 outer gasLimit (~16.83M) exceeds EIP-7825 (16.78M) and is REJECTED on public mempool. Both C64 and C128 (~121 KB) fail Arbitrum (95 KB) and Linea (60 KB) sequencer caps; use 2-tx DCFS (3-tx on Linea).</p>`;
+    `<h2>Fp4Compact128V2Erc8569Adapter (v2.0.0 QuorumFp4WindowEval)</h2>` +
+    `<div class="kv"><span>C64 Adapter (N &lt;= 64, ${fmtInt(c64.rlp_bytes)} B)</span><span class="mono">${fmtInt(c64.adapter_gas_used)} used / ${fmtInt(c64.outer_gas_limit)} outer ${badge(c64.verdict, verdictClass(c64.verdict))}</span></div>` +
+    `<div class="kv"><span>C128 Adapter (N &lt;= 128, ${fmtInt(c128.rlp_bytes)} B)</span><span class="mono">${fmtInt(c128.adapter_gas_used)} used / ${fmtInt(c128.outer_gas_limit)} outer ${badge(c128.verdict, verdictClass(c128.verdict))}</span></div>` +
+    `<div class="kv"><span>Standalone ERC-1271 (C64 / C128)</span><span class="mono">${fmtInt(c64.erc1271_gas_used)} / ${fmtInt(c128.erc1271_gas_used)} ${badge("PASS <16.78M", "pass")}</span></div>` +
+    `<div class="kv"><span>Safe 1.5.0 execTransaction (C64 / C128)</span><span class="mono">${fmtInt(c64.safe_v15_gas_used)} / ${fmtInt(c128.safe_v15_gas_used)} used ${badge(c64.safe_v15_verdict, "fail")}</span></div>` +
+    `<div class="kv"><span>v1.0.0 Live Sepolia Direct (t=1)</span><span class="mono">${fmtInt(c64.sepolia_live_gas_used)} (C64) / ${fmtInt(c128.sepolia_live_gas_used)} (C128)</span></div>` +
+    `<p class="note">With v2.0.0 QuorumFp4WindowEval (Prague=Osaka), both C64 and C128 adapters and standalone ERC-1271 pass EIP-7825 (16,777,216); Safe 1.5.0 execTransaction fails EIP-150 4-hop forwarding. Both (~121 KB) fail Arbitrum (95 KB) and Linea (60 KB) sequencer caps (use 2-tx/3-tx DCFS).</p>`;
 }
 
 function runProfileGuardCheck() {
